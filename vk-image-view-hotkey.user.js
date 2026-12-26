@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.4
+// @version      1.12.5
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -30,6 +30,35 @@ const TOAST_HIDE_DURATION = 300;    // 0.3с - исчезновение
 // Селекторы (data-атрибуты и ARIA, не хэш-классы)
 const SEL_VIEWER = '[data-photo-viewer-current="photo"]';
 const SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]';
+
+// === ГОРЯЧИЕ КЛАВИШИ (менять здесь) ===
+// code — физическая клавиша (e.code), от раскладки не зависит: русская «й» = KeyQ.
+// Модификаторы: ctrl, shift, alt — true/false; в сочетании должно совпасть всё точно
+// (Ctrl+Shift+Q не сработает на Ctrl+Q).
+// Примеры code:
+//   Буквы:   KeyQ, KeyW, KeyS, KeyO, KeyF, KeyZ
+//   Цифры:   Digit1..Digit9, Digit0
+//   Стрелки: ArrowUp, ArrowDown, ArrowLeft, ArrowRight
+//   Нампад:  Numpad0..Numpad9, NumpadAdd, NumpadSubtract, NumpadMultiply, NumpadDivide, NumpadDecimal, NumpadEnter
+//   Функц.:  F1..F12
+//   Прочие:  Tab, Enter, Space, Backspace, Insert, Delete, Home, End, PageUp, PageDown
+//   Знаки:   Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash
+// Примеры сочетаний:
+//   Shift+O:  { code: 'KeyO', ctrl: false, shift: true,  alt: false }
+//   Ctrl+Shift+S: { code: 'KeyS', ctrl: true, shift: true, alt: false }
+//   Alt+ArrowDown: { code: 'ArrowDown', ctrl: false, shift: false, alt: true }
+//   NumpadAdd без модификаторов: { code: 'NumpadAdd', ctrl: false, shift: false, alt: false }
+const HOTKEY_SAVE = { code: 'KeyQ', ctrl: true, shift: false, alt: false };   // скачать (сейчас Ctrl+Q)
+const HOTKEY_OPEN = { code: 'KeyQ', ctrl: false, shift: true, alt: false };   // открыть в новой вкладке (сейчас Shift+Q)
+
+function isHotkeyMatch(e, hotkey) {
+    if (e.code !== hotkey.code) return false;
+    if (e.ctrlKey !== !!hotkey.ctrl) return false;
+    if (e.shiftKey !== !!hotkey.shift) return false;
+    if (e.altKey !== !!hotkey.alt) return false;
+    if (e.metaKey) return false;
+    return true;
+}
 
 // === TOAST УВЕДОМЛЕНИЕ ===
 function showToast(message, duration) {
@@ -499,9 +528,11 @@ if (document.body) {
     document.addEventListener('DOMContentLoaded', init);
 }
 
-// Горячие клавиши
+// Горячие клавиши (настройка в константах HOTKEY_SAVE / HOTKEY_OPEN выше)
 window.addEventListener('keydown', function(e) {
-    if (e.keyCode !== 81) return; // только Q
+    const saveMatch = isHotkeyMatch(e, HOTKEY_SAVE);
+    const openMatch = isHotkeyMatch(e, HOTKEY_OPEN);
+    if (!saveMatch && !openMatch) return;
 
     const target = e.target;
     const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
@@ -509,14 +540,12 @@ window.addEventListener('keydown', function(e) {
     const editable = !!(target && target.isContentEditable);
 
     if (!editable && type != 'text' && tag != 'textarea') {
-        // Ctrl+Q - скачивает фото
-        if (e.ctrlKey && e.keyCode == 81) {
+        if (saveMatch) {
             e.preventDefault();
             downloadPhoto();
+            return;
         }
-
-        // Shift+Q - открывает фото в новой вкладке
-        if (e.shiftKey && e.keyCode == 81) {
+        if (openMatch) {
             e.preventDefault();
             openPhotoInNewTab();
         }
