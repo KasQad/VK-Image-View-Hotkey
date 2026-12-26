@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.11.9
+// @version      1.12.0
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -23,9 +23,6 @@ function logErr(...args) {
 const TOAST_SHOW_DURATION = 100;    // 0.1с - появление
 const TOAST_DISPLAY_DURATION = 1000; // 1с - отображение
 const TOAST_HIDE_DURATION = 300;    // 0.3с - исчезновение
-
-// ВРЕМЕННО: false — кнопку «Ещё» не удаляем (для отладки/проверки меню)
-const REMOVE_MORE_BUTTON = false;
 
 // Селекторы (data-атрибуты и ARIA, не хэш-классы)
 const SEL_VIEWER = '[data-photo-viewer-current="photo"]';
@@ -98,8 +95,7 @@ function findMoreButton() {
 
 // === ПОЛУЧЕНИЕ ОРИГИНАЛА ===
 // Оригинал нельзя вычислить из src: это другой файл (свой id) + подписанный u-токен.
-// Единственный источник — пункт «Открыть оригинал» в меню «Ещё» (рендерится только после клика).
-// Кликаем «Ещё» программно на момент Save/Open, читаем href пункта, меню закрываем.
+// Источник — пункт «Открыть оригинал» в меню «Ещё» (открывается наведением).
 // Фолбэк — текущий img.src (ресайз), он хотя бы открывается.
 
 let cachedOriginal = { key: '', url: '' };
@@ -128,94 +124,57 @@ function findOriginalMenuItem() {
     return null;
 }
 
-function closeMoreMenu(moreBtn) {
-    if (moreBtn && moreBtn.isConnected) {
-        fireHoverAway(moreBtn);
-    }
-
-    if (!moreBtn || moreBtn.getAttribute('aria-expanded') === 'true') {
-        document.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
-        }));
-    }
-}
-
-function getCenter(el) {
+function makeMouseInit(el) {
     const r = el.getBoundingClientRect();
-    return {
-        x: Math.round(r.left + r.width / 2),
-        y: Math.round(r.top + r.height / 2),
-        rect: r
-    };
-}
-
-function makeMouseBase(el) {
-    const c = getCenter(el);
+    const x = Math.round(r.left + r.width / 2);
+    const y = Math.round(r.top + r.height / 2);
     // ВАЖНО: view: window НЕ передавать — в песочнице Tampermonkey window-прокси,
     // конструктор PointerEvent/MouseEvent падает с "Failed to convert value to 'Window'"
     return {
-        x: c.x,
-        y: c.y,
-        rect: c.rect,
-        base: { bubbles: true, cancelable: true, composed: true, clientX: c.x, clientY: c.y, button: 0 },
-        ptr: { pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1 }
+        bubbles: true, cancelable: true, composed: true, button: 0,
+        clientX: x, clientY: y,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1
     };
 }
 
-// Эмуляция НАВЕДЕНИЯ (меню «Ещё» у VK открывается на hover, клик не нужен)
-// Возвращает true, если события удалось отправить
-function fireHoverSequence(el) {
-    const m = makeMouseBase(el);
-    const base = m.base;
-    const ptr = m.ptr;
-
-    let ok = true;
-    function fire(Ctor, type, extra) {
-        try {
-            const init = Object.assign({}, base, ptr, extra || {});
-            el.dispatchEvent(new Ctor(type, init));
-        } catch (err) {
-            ok = false;
-            logErr('fireHoverSequence: ошибка ' + type + ':', err);
-        }
+function dispatchMouse(target, Ctor, type, init) {
+    try {
+        target.dispatchEvent(new Ctor(type, init));
+        return true;
+    } catch (err) {
+        logErr('событие ' + type + ':', err);
+        return false;
     }
+}
 
-    fire(PointerEvent, 'pointerover', { buttons: 0, pressure: 0 });
-    fire(PointerEvent, 'pointerenter', { buttons: 0, pressure: 0 });
-    fire(MouseEvent, 'mouseover', { buttons: 0 });
-    fire(MouseEvent, 'mouseenter', { buttons: 0 });
-    fire(PointerEvent, 'pointermove', { buttons: 0, pressure: 0 });
-    fire(MouseEvent, 'mousemove', { buttons: 0 });
+// Эмуляция НАВЕДЕНИЯ (меню «Ещё» у VK открывается на hover, клик не нужен)
+function fireHoverSequence(el) {
+    const init = makeMouseInit(el);
+    const events = [
+        [PointerEvent, 'pointerover'], [PointerEvent, 'pointerenter'],
+        [MouseEvent, 'mouseover'], [MouseEvent, 'mouseenter'],
+        [PointerEvent, 'pointermove'], [MouseEvent, 'mousemove']
+    ];
+    let ok = true;
+    for (let i = 0; i < events.length; i++) {
+        if (!dispatchMouse(el, events[i][0], events[i][1], init)) ok = false;
+    }
     return ok;
 }
 
 // Увод курсора с кнопки (закрытие hover-меню)
 function fireHoverAway(el) {
-    const m = makeMouseBase(el);
-    const base = m.base;
-    const ptr = m.ptr;
-
-    function fire(target, Ctor, type, extra) {
-        try {
-            const init = Object.assign({}, base, ptr, extra || {});
-            target.dispatchEvent(new Ctor(type, init));
-        } catch (err) {
-            logErr('fireHoverAway: ошибка ' + type + ':', err);
-        }
+    const init = makeMouseInit(el);
+    const events = [
+        [PointerEvent, 'pointerout'], [PointerEvent, 'pointerleave'],
+        [MouseEvent, 'mouseout'], [MouseEvent, 'mouseleave']
+    ];
+    for (let i = 0; i < events.length; i++) {
+        dispatchMouse(el, events[i][0], events[i][1], init);
     }
-
-    fire(el, PointerEvent, 'pointerout', { buttons: 0 });
-    fire(el, PointerEvent, 'pointerleave', { buttons: 0 });
-    fire(el, MouseEvent, 'mouseout', { buttons: 0 });
-    fire(el, MouseEvent, 'mouseleave', { buttons: 0 });
-
-    const far = Object.assign({}, base, ptr, { clientX: 1, clientY: 1, buttons: 0 });
-    try {
-        document.body.dispatchEvent(new PointerEvent('pointermove', far));
-        document.body.dispatchEvent(new MouseEvent('mousemove', far));
-    } catch (err) {
-        logErr('fireHoverAway: ошибка move на body:', err);
-    }
+    const far = Object.assign({}, init, { clientX: 1, clientY: 1 });
+    dispatchMouse(document.body, PointerEvent, 'pointermove', far);
+    dispatchMouse(document.body, MouseEvent, 'mousemove', far);
 }
 
 async function fetchOriginalFromMenu() {
@@ -225,14 +184,7 @@ async function fetchOriginalFromMenu() {
         return '';
     }
 
-    let hoverOk = false;
-    try {
-        hoverOk = fireHoverSequence(moreBtn);
-    } catch (err) {
-        logErr('fetch: ошибка эмуляции наведения:', err);
-    }
-
-    if (!hoverOk) {
+    if (!fireHoverSequence(moreBtn)) {
         logErr('fetch: события наведения не отправились, меню не жду');
         return '';
     }
@@ -251,11 +203,7 @@ async function fetchOriginalFromMenu() {
             url = item.href;
         } else {
             const inner = item.querySelector('a[href]');
-            if (inner) {
-                url = inner.href;
-            } else {
-                url = item.getAttribute('data-href') || '';
-            }
+            url = inner ? inner.href : (item.getAttribute('data-href') || '');
         }
         if (!url) {
             logErr('fetch: у пункта меню нет ссылки | tag=' + tag + ' | outerHTML:', (item.outerHTML || '').substring(0, 700));
@@ -266,7 +214,14 @@ async function fetchOriginalFromMenu() {
         logErr('fetch: похожих попапов в DOM:', menuLike.length);
     }
 
-    closeMoreMenu(moreBtn);
+    if (moreBtn.isConnected) {
+        fireHoverAway(moreBtn);
+    }
+    if (moreBtn.getAttribute('aria-expanded') === 'true') {
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
+        }));
+    }
     return url;
 }
 
@@ -287,81 +242,8 @@ async function getOriginalPhotoUrl() {
         return original;
     }
 
-    // Запасной путь: тот же файл с cs = максимальный размер из списка as=
-    const upgraded = buildUpgradedUrl(src);
-    if (upgraded && upgraded !== src) {
-        const ok = await probeImage(upgraded);
-        if (ok) {
-            cachedOriginal = { key: src, url: upgraded };
-            return upgraded;
-        }
-        logErr('getOriginalPhotoUrl: cs=max не загрузился');
-    }
-
     logErr('getOriginalPhotoUrl: ФОЛБЭК на src (ресайз):', src);
     return src;
-}
-
-// Строит URL того же файла с cs = самая большая ширина из списка as= (cs=Wx0)
-function buildUpgradedUrl(src) {
-    const m = src.match(/[?&]as=([^&]+)/);
-    if (!m) {
-        return '';
-    }
-
-    const list = decodeURIComponent(m[1]).split(',');
-    let maxW = 0;
-    let maxArea = 0;
-    for (let i = 0; i < list.length; i++) {
-        const parts = list[i].split('x');
-        const w = parseInt(parts[0], 10);
-        const h = parseInt(parts[1], 10);
-        if (!w || !h) continue;
-        if (w * h > maxArea) {
-            maxArea = w * h;
-            maxW = w;
-        }
-    }
-    if (!maxW) {
-        return '';
-    }
-
-    const csValue = maxW + 'x0';
-    let out;
-    if (/[?&]cs=[^&]*/.test(src)) {
-        out = src.replace(/([?&]cs=)[^&]*/, '$1' + csValue);
-    } else {
-        out = src + '&cs=' + csValue;
-    }
-    return out;
-}
-
-function probeImage(url) {
-    return new Promise(function(resolve) {
-        const img = new Image();
-        let done = false;
-        const timer = setTimeout(function() {
-            if (!done) {
-                done = true;
-                logErr('probeImage: таймаут');
-                resolve(false);
-            }
-        }, 3000);
-        img.onload = function() {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            resolve(true);
-        };
-        img.onerror = function() {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            logErr('probeImage: ошибка загрузки', url);
-            resolve(false);
-        };
-        img.src = url;
-    });
 }
 
 // Функция для открытия фото в новой вкладке
@@ -451,22 +333,14 @@ async function downloadPhoto() {
     }
 }
 
-// Стиль ссылок берём с соседней кнопки-ссылки (адаптация к теме)
-function getLinkStyle(group) {
+// Размер шрифта ссылки берём с соседней кнопки панели (адаптация к масштабу VK)
+function getFontSize(group) {
     const ref = group.querySelector('button span[title]') || group.querySelector('button');
-    if (!ref) {
-        return { color: '#5181b8', fontSize: '13px', fontFamily: 'Arial, sans-serif', fontWeight: '500' };
-    }
-    const cs = window.getComputedStyle(ref);
-    return {
-        color: cs.color,
-        fontSize: cs.fontSize,
-        fontFamily: cs.fontFamily,
-        fontWeight: cs.fontWeight
-    };
+    if (!ref) return '13px';
+    return window.getComputedStyle(ref).fontSize || '13px';
 }
 
-function createActionLink(className, text, style, onClick) {
+function createActionLink(className, text, fontSize, onClick) {
     const link = document.createElement('a');
     link.className = className;
     link.textContent = text;
@@ -478,12 +352,10 @@ function createActionLink(className, text, style, onClick) {
         'padding: 4px 10px;',
         'border-radius: 8px;',
         'background: rgba(109, 127, 150, 0.14);',
-        'color: ' + style.color + ';',
+        'color: #5181b8;',
         'text-decoration: none;',
         'cursor: pointer;',
-        'font-size: ' + style.fontSize + ';',
-        'font-family: ' + style.fontFamily + ';',
-        'font-weight: ' + style.fontWeight + ';'
+        'font-size: ' + fontSize + ';'
     ].join(' ');
 
     link.addEventListener('mouseenter', function() {
@@ -499,7 +371,7 @@ function createActionLink(className, text, style, onClick) {
         if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
-        onClick('клик', e);
+        onClick();
     });
 
     // средняя кнопка мыши: браузер шлёт auxclick, а не click
@@ -507,25 +379,10 @@ function createActionLink(className, text, style, onClick) {
         if (e.button !== 1) return;
         e.preventDefault();
         e.stopPropagation();
-        onClick('клик средней кнопкой', e);
+        onClick();
     });
 
     return link;
-}
-
-// Удаляет кнопку «Ещё» (вместе с её обёрткой-контейнером)
-function removeMoreButton() {
-    const moreButton = findMoreButton();
-    if (!moreButton) {
-        return;
-    }
-
-    const wrapper = moreButton.parentElement;
-    if (wrapper && wrapper.children.length === 1 && wrapper !== document.body) {
-        wrapper.remove();
-    } else {
-        moreButton.remove();
-    }
 }
 
 // Функция добавления ссылок
@@ -551,12 +408,7 @@ function addLinks() {
         return;
     }
 
-    const style = getLinkStyle(group);
-    style.color = '#5181b8';
-
-    if (REMOVE_MORE_BUTTON) {
-        removeMoreButton();
-    }
+    const fontSize = getFontSize(group);
 
     // === ССЫЛКА "Save" (первая) ===
     const groupDisplay = window.getComputedStyle(group).display;
@@ -565,22 +417,17 @@ function addLinks() {
         group.style.alignItems = 'center';
     }
 
-    const saveLink = createActionLink('my-save-link', 'Save', style, function(kind, e) {
+    const saveLink = createActionLink('my-save-link', 'Save', fontSize, function() {
         downloadPhoto();
     });
     saveLink.style.marginLeft = 'auto';
     group.appendChild(saveLink);
 
     // === ССЫЛКА "Open" (вторая) ===
-    const openLink = createActionLink('my-open-link', 'Open', style, function(kind, e) {
+    const openLink = createActionLink('my-open-link', 'Open', fontSize, function() {
         openPhotoInNewTab();
     });
     group.appendChild(openLink);
-}
-
-// Основная функция, вызываемая при открытии фото
-function onPhotoViewOpened() {
-    addLinks();
 }
 
 // Наблюдатель за изменениями DOM
@@ -593,7 +440,7 @@ function setupObserver() {
                 clearTimeout(timeoutId);
             }
             timeoutId = setTimeout(function() {
-                onPhotoViewOpened();
+                addLinks();
                 timeoutId = null;
             }, 200);
         }
@@ -604,20 +451,13 @@ function setupObserver() {
         subtree: true,
         attributes: false
     });
-
-    return observer;
 }
 
 function init() {
     if (isViewerOpen()) {
-        onPhotoViewOpened();
+        addLinks();
     }
-
-    const observer = setupObserver();
-
-    window.addEventListener('beforeunload', function() {
-        observer.disconnect();
-    });
+    setupObserver();
 }
 
 // Запускаем при загрузке (или сразу, если load уже прошёл)
@@ -629,7 +469,7 @@ if (document.readyState === 'complete') {
 
 // Горячие клавиши
 window.addEventListener('keydown', function(e) {
-    if (e.keyCode !== 81) return; // только Q, чтобы не заспамить лог
+    if (e.keyCode !== 81) return; // только Q
 
     const target = e.target;
     const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
