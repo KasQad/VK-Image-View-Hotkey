@@ -1,6 +1,6 @@
 # VK Image View Hotkey
 
-![version](https://img.shields.io/badge/version-1.12.1-5181b8)
+![version](https://img.shields.io/badge/version-1.12.2-5181b8)
 
 Tampermonkey-скрипт для VK (vk.com / vk.ru): открывает и сохраняет **оригинал** фото из просмотрщика по хоткею или по ссылкам в панели действий.
 
@@ -40,6 +40,8 @@ Tampermonkey-скрипт для VK (vk.com / vk.ru): открывает и со
 ## Отладка
 
 Скрипт пишет в консоль только ошибки (префикс `[VK-Hotkey]`, через `console.error`); при обычной работе консоль молчит. Если что-то перестало работать, открой DevTools → Console и смотри ошибки после нажатия хоткея.
+
+Проверить, инициализировался ли скрипт: в консоли `document.documentElement.getAttribute('data-vk-hotkey')` → `loaded` (скрипт запущен) / `init` (наблюдатель запущен) / `links` (кнопки добавлены). `null` — скрипт на странице не запускался.
 
 ## Автор
 

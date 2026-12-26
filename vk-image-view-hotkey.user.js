@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.1
+// @version      1.12.2
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -435,6 +435,7 @@ function addLinks(attempt) {
         openPhotoInNewTab();
     });
     group.appendChild(openLink);
+    setMarker('links');
 }
 
 // Наблюдатель за изменениями DOM
@@ -460,18 +461,28 @@ function setupObserver() {
     });
 }
 
+// Метка для диагностики: в консоли document.documentElement.getAttribute('data-vk-hotkey')
+// loaded — скрипт запущен, init — наблюдатель запущен, links — кнопки добавлены
+function setMarker(value) {
+    const root = document.documentElement;
+    if (root) root.setAttribute('data-vk-hotkey', value);
+}
+
 function init() {
+    setMarker('init');
     if (isViewerOpen()) {
         addLinks();
     }
     setupObserver();
 }
 
-// Запускаем при загрузке (или сразу, если load уже прошёл)
-if (document.readyState === 'complete') {
+setMarker('loaded');
+
+// Запускаем сразу, как только есть body: на холодной загрузке VK событие load может затянуться
+if (document.body) {
     init();
 } else {
-    window.addEventListener('load', init);
+    document.addEventListener('DOMContentLoaded', init);
 }
 
 // Горячие клавиши
