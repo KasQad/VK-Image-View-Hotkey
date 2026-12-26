@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.11.6
+// @version      1.11.7
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -22,7 +22,7 @@ function logErr(...args) {
     console.error('[VK-Hotkey]', ...args);
 }
 
-log('Скрипт загружен, v1.11.6');
+log('Скрипт загружен, v1.11.7');
 log('Текущий адрес:', location.href);
 log('GM_openInTab доступен:', typeof GM_openInTab);
 log('GM_download доступен:', typeof GM_download);
@@ -651,24 +651,9 @@ function addLinks() {
     log('Links added successfully!');
 }
 
-// Функция переименования названия альбома
-function renameAlbum() {
-    const root = getViewerRoot();
-    const albumLink = root.querySelector('a[href^="/album-"]');
-    if (!albumLink) return;
-
-    const titled = albumLink.querySelector('span[title]');
-    const target = titled || albumLink;
-    // важно: не переписывать текст, если он уже нужный — иначе MutationObserver зациклится
-    if (target.textContent !== 'Фотографии на стене') {
-        target.textContent = 'Фотографии на стене';
-    }
-}
-
 // Основная функция, вызываемая при открытии фото
 function onPhotoViewOpened() {
     addLinks();
-    renameAlbum();
 }
 
 // Наблюдатель за изменениями DOM

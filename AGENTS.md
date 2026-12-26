@@ -11,7 +11,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи только через log()/logErr() с префиксом [VK-Hotkey]. В keydown логировать только Q.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.11.6)
+## АРХИТЕКТУРА (v1.11.7)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
@@ -31,7 +31,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - hideMoreButton() удалена в v1.11.6: кнопка «Ещё» снова видима (removal не делаем; REMOVE_MORE_BUTTON=false). Если понадобится спрятать — opacity 0 + pointerEvents none на кнопке и сжать обёртку до width/minWidth 0 + overflow hidden, но проверить, что hover-меню всё ещё открывается.
 - getLinkStyle(group): computed color/fontSize/fontFamily/fontWeight с соседней button span[title] («Поделиться») — авто-подгонка под тему (тёмная/светлая).
 - addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; если «Ещё» уже нет, но есть .my-save-link — выходим. Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет Save (.my-save-link) с marginLeft:auto (прижатие к правому краю) и Open (.my-open-link); разделителей нет (убраны в v1.11.6); если группа не flex — ставит display:flex/alignItems:center; скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
-- renameAlbum(): a[href^="/album-"] внутри диалога, текст в span[title] → «Фотографии на стене».
+- onPhotoViewOpened(): addLinks(); (renameAlbum удалена в v1.11.7 — название альбома больше не трогаем). Любые DOM-правки из наблюдателя делать идемпотентно: запись в observer callback без проверки «текст отличается» в v1.8 давала бесконечный цикл раз в 200мс — не повторять.
 - setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen().
 - init(): вызывается на load или сразу, если readyState==='complete'.
 - keydown: только Q (81). Ctrl+Q = скачать, Shift+Q = открыть. Игнорировать при фокусе в contenteditable / input[type=text] / textarea.
@@ -46,7 +46,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Кнопка «Ещё»: button[aria-expanded="false"] + span[title="Ещё"]; удаляем её обёртку-див (не саму кнопку), иначе остаётся пустой спейс.
 - Соседние кнопки панели («Поделиться», «Сохранить к себе») — тоже button + span[title]; можно использовать как донор стиля.
 - Комментарий — div[contenteditable="true"] (role=textbox): хоткеи игнорировать и при isContentEditable.
-- renameAlbum() пишет textContent ТОЛЬКО если текст отличается: иначе любая запись = mutation → наблюдатель → запись → бесконечный цикл раз в 200мс. Любые DOM-правки из обработчика наблюдателя делать идемпотентно. В v1.8 был этот латентный цикл — не повторять.
+- Любые DOM-правки из обработчика наблюдателя делать идемпотентно (иначе mutation → observer → запись → бесконечный цикл раз в 200мс).
 - img берём по img[alt="Фотография"][src], фолбэк img[src] (в контейнере фото бывают аватары/чужие img).
 - Средняя кнопка мыши шлёт auxclick, а не click — оба обработчика обязательны.
 - Скрипт тестируется в установленной копии Tampermonkey: правка файла в репо НЕ применяется, пока не вставлена новая версия в TM (или не подтянута автообновлением после пуша в main).
