@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.11.8
+// @version      1.11.9
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -238,8 +238,8 @@ async function fetchOriginalFromMenu() {
     }
 
     let item = null;
-    for (let i = 0; i < 40; i++) {
-        await sleep(50);
+    for (let i = 0; i < 80; i++) {
+        await sleep(25);
         item = findOriginalMenuItem();
         if (item) break;
     }
@@ -534,25 +534,20 @@ function addLinks() {
         return;
     }
 
+    if (document.querySelector('.my-save-link')) {
+        return;
+    }
+
     const moreButton = findMoreButton();
     let group = null;
 
     if (moreButton) {
         const wrapper = moreButton.parentElement;
         group = wrapper ? wrapper.parentElement : null;
-    } else {
-        const existing = document.querySelector('.my-save-link');
-        if (existing) {
-            return;
-        }
     }
 
     if (!group) {
         logErr('addLinks: группа кнопок действий не найдена, ссылки не добавлены');
-        return;
-    }
-
-    if (group.querySelector('.my-save-link')) {
         return;
     }
 
@@ -614,11 +609,9 @@ function setupObserver() {
 }
 
 function init() {
-    setTimeout(function() {
-        if (isViewerOpen()) {
-            onPhotoViewOpened();
-        }
-    }, 200);
+    if (isViewerOpen()) {
+        onPhotoViewOpened();
+    }
 
     const observer = setupObserver();
 

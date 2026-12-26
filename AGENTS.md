@@ -11,14 +11,14 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи: в скрипте остался только logErr() (console.error с префиксом [VK-Hotkey]) — обычные log() удалены в v1.11.8 по просьбе пользователя, консоль молчит при нормальной работе. При отладке можно временно добавлять логи, но в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.11.8)
+## АРХИТЕКТУРА (v1.11.9)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
 - SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки (getViewerRoot).
 - getOriginalPhotoUrl(): async. Кэш cachedOriginal {key: img.src, url}. Порядок: кэш → fetchOriginalFromMenu() (hover) → buildUpgradedUrl(src) + probeImage() → фолбэк img.src.
 - buildUpgradedUrl(src): берёт as=WxH,WxH,... (макс. по площади) и подставляет cs=<maxW>x0 (заменяет существующий cs= или добавляет &cs=). probeImage(url): new Image() onload/onerror/таймаут 3с — проверяет, что URL грузится (без CORS). Идея: src бывает ig1-файлом с cs=1080x0 при as до 2560x1920 → тот же файл с cs=2560x0 = полный размер. Работает, когда файл один; если у оригинала другой id (ig2-превью vs ig1-оригинал) — нужен href из меню.
-- fetchOriginalFromMenu(): fireHoverSequence(moreBtn) → поллинг 40×50мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → closeMoreMenu(moreBtn). С v1.11.8 обычные логи убраны; logErr только на ошибках: кнопка не найдена, сбой событий, пункт не найден за 2000мс, у пункта нет ссылки (с outerHTML), фолбэк на src.
+- fetchOriginalFromMenu(): fireHoverSequence(moreBtn) → поллинг 80×25мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → closeMoreMenu(moreBtn). С v1.11.8 обычные логи убраны; logErr только на ошибках: кнопка не найдена, сбой событий, пункт не найден за 2000мс, у пункта нет ссылки (с outerHTML), фолбэк на src.
 - ЭТО НЕ КЛИК: меню «Ещё» у VK открывается на НАВЕДЕНИЕ (hover), синтетический click()/полная мышь-серия aria-expanded не меняют (проверено логами 1.10.2/1.10.3). Эмулировать hover: fireHoverSequence (pointerover, pointerenter, mouseover, mouseenter, pointermove, mousemove с координатами центра кнопки). Закрытие — fireHoverAway (pointerout/leave, mouseout/leave + move на body) и Escape-фолбэк.
 - ПЕСОЧНИЦА TM: в init PointerEvent/MouseEvent НЕ передавать view: window — window в sandbox это прокси, конструктор бросает "Failed to convert value to 'Window'", событие не создаётся (ловили в 1.10.6/1.10.5). Без view всё создаётся. Ещё одна причина задержки 2-3с: при падении событий шёл полный поллинг 40×50мс — теперь fireHoverSequence возвращает ok и при ошибке поллинг пропускается.
 - ОТКАЧЕНО (v1.11 план Б): перехват реального клика по «Ещё» + GM_openInTab — пользователь отверг, не возвращать без просьбы.
@@ -30,10 +30,10 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - removeMoreButton(): удаляет обёртку кнопки «Ещё» (если в ней один child) иначе саму кнопку. Вызов управляется флагом REMOVE_MORE_BUTTON (сейчас false).
 - hideMoreButton() удалена в v1.11.6: кнопка «Ещё» снова видима (removal не делаем; REMOVE_MORE_BUTTON=false). Если понадобится спрятать — opacity 0 + pointerEvents none на кнопке и сжать обёртку до width/minWidth 0 + overflow hidden, но проверить, что hover-меню всё ещё открывается.
 - getLinkStyle(group): computed color/fontSize/fontFamily/fontWeight с соседней button span[title] («Поделиться») — авто-подгонка под тему (тёмная/светлая).
-- addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; если «Ещё» уже нет, но есть .my-save-link — выходим. Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет Save (.my-save-link) с marginLeft:auto (прижатие к правому краю) и Open (.my-open-link); разделителей нет (убраны в v1.11.6); если группа не flex — ставит display:flex/alignItems:center; скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
+- addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; ранний выход: если .my-save-link уже есть в документе — сразу return (v1.11.9, до поиска «Ещё»); Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет Save (.my-save-link) с marginLeft:auto (прижатие к правому краю) и Open (.my-open-link); разделителей нет (убраны в v1.11.6); если группа не flex — ставит display:flex/alignItems:center; скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
 - onPhotoViewOpened(): addLinks(); (renameAlbum удалена в v1.11.7 — название альбома больше не трогаем). Любые DOM-правки из наблюдателя делать идемпотентно: запись в observer callback без проверки «текст отличается» в v1.8 давала бесконечный цикл раз в 200мс — не повторять.
 - setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen().
-- init(): вызывается на load или сразу, если readyState==='complete'.
+- init(): вызывается на load или сразу, если readyState==='complete'; без setTimeout — сразу isViewerOpen→onPhotoViewOpened, затем observer.
 - keydown: только Q (81). Ctrl+Q = скачать, Shift+Q = открыть. Игнорировать при фокусе в contenteditable / input[type=text] / textarea.
 
 ## ЛОВУШКИ / ВАЖНО
