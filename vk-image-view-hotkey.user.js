@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.3
+// @version      1.12.4
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -12,11 +12,14 @@
 // @match        https://vk.ru/*
 // @grant        GM_openInTab
 // @grant        GM_download
+// @grant        GM_info
 // ==/UserScript==
 
-// === ЛОГИРОВАНИЕ (только ошибки) ===
+// === ЛОГИРОВАНИЕ (только ошибки, с версией скрипта) ===
+const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) ? GM_info.script.version : '?';
+
 function logErr(...args) {
-    console.error('[VK-Hotkey]', ...args);
+    console.error('[VK-Hotkey v' + SCRIPT_VERSION + ']', ...args);
 }
 
 // === КОНСТАНТЫ ===
@@ -476,7 +479,7 @@ function setupObserver() {
 // loaded — скрипт запущен, init — наблюдатель запущен, links — кнопки добавлены
 function setMarker(value) {
     const root = document.documentElement;
-    if (root) root.setAttribute('data-vk-hotkey', value);
+    if (root) root.setAttribute('data-vk-hotkey', value + ' v' + SCRIPT_VERSION);
 }
 
 function init() {

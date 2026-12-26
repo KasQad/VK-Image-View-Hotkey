@@ -8,11 +8,11 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Исходник живёт в ОДНОМ файле `vk-image-view-hotkey.user.js`. Править на месте; версионные копии не создавать.
 - Репозиторий: https://github.com/KasQad/VK-Image-View-Hotkey (ветка main). В шапке @updateURL/@downloadURL на raw main этого файла — Tampermonkey автоматически подтягивает обновления; для обновления достаточно поднять @version и запушить. Агент сам коммитит и пушит после правок.
 - Версия фиксируется только в шапке @version.
-- Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
+- Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey vX.Y.Z]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.12.3)
-- Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
+## АРХИТЕКТУРА (v1.12.4)
+- Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, GM_info, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw). SCRIPT_VERSION берётся из GM_info.script.version; logErr печатает префикс «[VK-Hotkey v<версия>]», setMarker пишет data-vk-hotkey = «<состояние> v<версия>».
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
 - SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки. getViewerRoot(): ближайший диалог к активному SEL_VIEWER (photo.closest(SEL_DIALOG)), фолбэк — первый диалог/document. НЕ брать первый querySelector(SEL_DIALOG): после быстрой прокрутки ленты в DOM остаются старые/скрытые диалоги, «Ещё» ищется не в том и кнопки пропадают до перезагрузки (баг v1.12.3).
@@ -82,6 +82,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - 1.12.1: addLinks делает до 3 попыток (150мс) при отсутствии группы кнопок — убирает ложную ошибку при открытии вьюера.
 - 1.12.2: init запускается сразу при наличии body (не ждёт window.load — на холодной загрузке VK кнопки не появлялись до перезагрузки); метка data-vk-hotkey (loaded/init/links) для диагностики.
 - 1.12.3: getViewerRoot ищет диалог через closest к активному фото (фикс пропажи кнопок после быстрой прокрутки ленты — в DOM оставались старые диалоги); логи addLinks разделены («кнопка Ещё не найдена» / «группа кнопок не найдена»).
+- 1.12.4: в логи и метку data-vk-hotkey добавлена версия скрипта (GM_info) — видно, какая копия реально работает в Tampermonkey.
 
 ## СТИЛЬ ОБЩЕНИЯ
 - Русский, кратко. Правки вносить в единственный `vk-image-view-hotkey.user.js` (поднимая @version), коммитить и пушить. Не добавлять лишних фич/рефакторинга без просьбы.
