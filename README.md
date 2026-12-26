@@ -1,6 +1,6 @@
 # VK Image View Hotkey
 
-![version](https://img.shields.io/badge/version-1.12.0-5181b8)
+![version](https://img.shields.io/badge/version-1.12.1-5181b8)
 
 Tampermonkey-скрипт для VK (vk.com / vk.ru): открывает и сохраняет **оригинал** фото из просмотрщика по хоткею или по ссылкам в панели действий.
 

@@ -11,7 +11,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.12.0)
+## АРХИТЕКТУРА (v1.12.1)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
@@ -27,7 +27,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - getDateTime(): H_M__DD_MM_YYYY; getFileExtension(): расширение из URL или 'jpg'.
 - findMoreButton(): button, у которой span[title] == «Ещё» (или textContent == «Ещё»), вне SEL_VIEWER, в пределах диалога. Кнопку «Ещё» не удаляем и не скрываем — она нужна для hover-меню.
 - getFontSize(group): fontSize с соседней button span[title] («Поделиться»); цвет ссылок захардкожен #5181b8, скруглённая подложка rgba(109,127,150,0.14), hover 0.24, padding 4px 10px, border-radius 8px. createActionLink(className, text, fontSize, onClick): click (button 0) и auxclick (button 1) → onClick().
-- addLinks(): если просмотрщик не открыт или .my-save-link уже есть — выход; группа = parent[parent[«Ещё»]]; если группа не flex — display:flex/alignItems:center; вставляет Save (.my-save-link) с marginLeft:auto (прижатие вправо) и Open (.my-open-link), разделителей нет.
+- addLinks(attempt): если просмотрщик не открыт или .my-save-link уже есть — выход; группа = parent[parent[«Ещё»]]; если группы нет — до 3 попыток с шагом 150мс (панель может ещё не отрисоваться при открытии вьюера), logErr только после 3-й неудачи; если группа не flex — display:flex/alignItems:center; вставляет Save (.my-save-link) с marginLeft:auto (прижатие вправо) и Open (.my-open-link), разделителей нет.
 - setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen(); вызывает addLinks(). beforeunload-отключение убрано в v1.12.0.
 - init(): при load/сразу (readyState==='complete') — если вьюер уже открыт, addLinks(); затем setupObserver().
 - keydown: только Q (81). Ctrl+Q = скачать, Shift+Q = открыть. Игнорировать при фокусе в contenteditable / input[type=text] / textarea.
@@ -78,6 +78,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - 1.10.x: открытие меню программно; выяснилось, что нужно hover, а не click; убрано view: window; 1.10.7 — рабочее открытие оригинала из меню.
 - 1.11: план Б (перехват клика) сделали и откатили; 1.11.0–1.11.5 — Save на оригинале, скрытие «Ещё» (потом отменено), оформление ссылок, GitHub-репо + автообновление, README; 1.11.6 — «Ещё» снова видима, разделители убраны; 1.11.7 — убрано переименование альбома; 1.11.8 — оставлены только логи ошибок; 1.11.9 — мелкие оптимизации.
 - 1.12.0: упрощение кода — удалены cs=max-фолбэк (buildUpgradedUrl/probeImage), removeMoreButton, сведён getFontSize, упрощены hover-хелперы и createActionLink, onPhotoViewOpened/beforeunload.
+- 1.12.1: addLinks делает до 3 попыток (150мс) при отсутствии группы кнопок — убирает ложную ошибку при открытии вьюера.
 
 ## СТИЛЬ ОБЩЕНИЯ
 - Русский, кратко. Правки вносить в единственный `vk-image-view-hotkey.user.js` (поднимая @version), коммитить и пушить. Не добавлять лишних фич/рефакторинга без просьбы.

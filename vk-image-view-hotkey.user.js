@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.0
+// @version      1.12.1
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -386,7 +386,8 @@ function createActionLink(className, text, fontSize, onClick) {
 }
 
 // Функция добавления ссылок
-function addLinks() {
+function addLinks(attempt) {
+    if (attempt === undefined) attempt = 1;
     if (!isViewerOpen()) {
         return;
     }
@@ -404,6 +405,12 @@ function addLinks() {
     }
 
     if (!group) {
+        if (attempt < 3) {
+            setTimeout(function() {
+                addLinks(attempt + 1);
+            }, 150);
+            return;
+        }
         logErr('addLinks: группа кнопок действий не найдена, ссылки не добавлены');
         return;
     }
