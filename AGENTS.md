@@ -11,7 +11,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи только через log()/logErr() с префиксом [VK-Hotkey]. В keydown логировать только Q.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.11.5)
+## АРХИТЕКТУРА (v1.11.6)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
@@ -28,9 +28,9 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - openPhotoInNewTab(): GM_openInTab(link, true).
 - findMoreButton(): button, у которой span[title] == «Ещё» (или textContent == «Ещё»), вне SEL_VIEWER, в пределах диалога.
 - removeMoreButton(): удаляет обёртку кнопки «Ещё» (если в ней один child) иначе саму кнопку. Вызов управляется флагом REMOVE_MORE_BUTTON (сейчас false).
-- hideMoreButton() (v1.11.0, при REMOVE_MORE_BUTTON === false): кнопка «Ещё» остаётся в DOM (нужна для hover), но невидима — opacity 0 + pointerEvents none на кнопке, обёртка сжата до width/minWidth 0 + overflow hidden (если в обёртке один child), иначе сжимается сама кнопка. Если скрытие сломает открытие меню по hover — вернуть видимость (убрать вызов hideMoreButton).
+- hideMoreButton() удалена в v1.11.6: кнопка «Ещё» снова видима (removal не делаем; REMOVE_MORE_BUTTON=false). Если понадобится спрятать — opacity 0 + pointerEvents none на кнопке и сжать обёртку до width/minWidth 0 + overflow hidden, но проверить, что hover-меню всё ещё открывается.
 - getLinkStyle(group): computed color/fontSize/fontFamily/fontWeight с соседней button span[title] («Поделиться») — авто-подгонка под тему (тёмная/светлая).
-- addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; если «Ещё» уже нет, но есть .my-save-link — выходим. Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет divider (marginLeft auto — прижатие к правому краю), Save (.my-save-link), Open (.my-open-link) без разделителя между ними; divider — span.divider.my-divider (1px×12px, margin 0 8px, цвет ссылок, opacity .24, делает makeDivider()); если группа не flex — ставит display:flex/alignItems:center; обоих ссылок скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
+- addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; если «Ещё» уже нет, но есть .my-save-link — выходим. Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет Save (.my-save-link) с marginLeft:auto (прижатие к правому краю) и Open (.my-open-link); разделителей нет (убраны в v1.11.6); если группа не flex — ставит display:flex/alignItems:center; скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
 - renameAlbum(): a[href^="/album-"] внутри диалога, текст в span[title] → «Фотографии на стене».
 - setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen().
 - init(): вызывается на load или сразу, если readyState==='complete'.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.11.5
+// @version      1.11.6
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -22,7 +22,7 @@ function logErr(...args) {
     console.error('[VK-Hotkey]', ...args);
 }
 
-log('Скрипт загружен, v1.11.5');
+log('Скрипт загружен, v1.11.6');
 log('Текущий адрес:', location.href);
 log('GM_openInTab доступен:', typeof GM_openInTab);
 log('GM_download доступен:', typeof GM_download);
@@ -585,32 +585,6 @@ function removeMoreButton() {
     log('removeMoreButton: кнопка «Ещё» удалена');
 }
 
-// Скрывает кнопку «Ещё» без удаления из DOM (нужна для эмуляции hover)
-function hideMoreButton() {
-    const moreButton = findMoreButton();
-    if (!moreButton) {
-        log('hideMoreButton: кнопка «Ещё» не найдена');
-        return;
-    }
-
-    const r = moreButton.getBoundingClientRect();
-    moreButton.style.opacity = '0';
-    moreButton.style.pointerEvents = 'none';
-
-    const wrapper = moreButton.parentElement;
-    if (wrapper && wrapper.children.length === 1 && wrapper !== document.body) {
-        wrapper.style.width = '0px';
-        wrapper.style.minWidth = '0px';
-        wrapper.style.overflow = 'hidden';
-        log('hideMoreButton: обёртка «Ещё» сжата до 0 | rect кнопки:', r.left, r.top, r.width, r.height);
-    } else {
-        moreButton.style.width = '0px';
-        moreButton.style.minWidth = '0px';
-        moreButton.style.overflow = 'hidden';
-        log('hideMoreButton: кнопка «Ещё» сжата | rect:', r.left, r.top, r.width, r.height);
-    }
-}
-
 // Функция добавления ссылок
 function addLinks() {
     if (!isViewerOpen()) {
@@ -648,24 +622,6 @@ function addLinks() {
 
     if (REMOVE_MORE_BUTTON) {
         removeMoreButton();
-    } else {
-        hideMoreButton();
-    }
-
-    // === РАЗДЕЛИТЕЛЬ ===
-    function makeDivider() {
-        const divider = document.createElement('span');
-        divider.className = 'divider my-divider';
-        divider.style.cssText = [
-            'display: inline-block;',
-            'width: 1px;',
-            'height: 12px;',
-            'margin: 0 8px;',
-            'background: ' + style.color + ';',
-            'opacity: 0.24;',
-            'align-self: center;'
-        ].join(' ');
-        return divider;
     }
 
     // === ССЫЛКА "Save" (первая) ===
@@ -676,13 +632,11 @@ function addLinks() {
         group.style.alignItems = 'center';
     }
 
-    const beforeDivider = makeDivider();
-    beforeDivider.style.marginLeft = 'auto';
-    group.appendChild(beforeDivider);
     const saveLink = createActionLink('my-save-link', 'Save', style, function(kind, e) {
         log('Клик (' + kind + ') по ссылке «Save»');
         downloadPhoto();
     });
+    saveLink.style.marginLeft = 'auto';
     group.appendChild(saveLink);
     log('addLinks: ссылка «Save» добавлена');
 
