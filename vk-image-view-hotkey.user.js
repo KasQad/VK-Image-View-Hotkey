@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.11.7
+// @version      1.11.8
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -14,18 +14,10 @@
 // @grant        GM_download
 // ==/UserScript==
 
-// === ЛОГИРОВАНИЕ ===
-function log(...args) {
-    console.log('[VK-Hotkey]', ...args);
-}
+// === ЛОГИРОВАНИЕ (только ошибки) ===
 function logErr(...args) {
     console.error('[VK-Hotkey]', ...args);
 }
-
-log('Скрипт загружен, v1.11.7');
-log('Текущий адрес:', location.href);
-log('GM_openInTab доступен:', typeof GM_openInTab);
-log('GM_download доступен:', typeof GM_download);
 
 // === КОНСТАНТЫ ===
 const TOAST_SHOW_DURATION = 100;    // 0.1с - появление
@@ -42,7 +34,6 @@ const SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]';
 // === TOAST УВЕДОМЛЕНИЕ ===
 function showToast(message, duration) {
     if (duration === undefined) duration = TOAST_DISPLAY_DURATION;
-    log('Toast:', message);
 
     const oldToast = document.querySelector('.my-toast');
     if (oldToast) oldToast.remove();
@@ -138,18 +129,14 @@ function findOriginalMenuItem() {
 }
 
 function closeMoreMenu(moreBtn) {
-    log('closeMoreMenu: старт | aria-expanded:', moreBtn ? moreBtn.getAttribute('aria-expanded') : 'нет кнопки');
-
     if (moreBtn && moreBtn.isConnected) {
         fireHoverAway(moreBtn);
-        log('closeMoreMenu: после увода курсора aria-expanded:', moreBtn.getAttribute('aria-expanded'));
     }
 
     if (!moreBtn || moreBtn.getAttribute('aria-expanded') === 'true') {
         document.dispatchEvent(new KeyboardEvent('keydown', {
             key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
         }));
-        log('closeMoreMenu: Escape | aria-expanded:', moreBtn ? moreBtn.getAttribute('aria-expanded') : 'нет кнопки');
     }
 }
 
@@ -181,14 +168,12 @@ function fireHoverSequence(el) {
     const m = makeMouseBase(el);
     const base = m.base;
     const ptr = m.ptr;
-    log('fireHoverSequence: центр:', m.x, m.y, '| rect:', m.rect.left, m.rect.top, m.rect.width, m.rect.height);
 
     let ok = true;
     function fire(Ctor, type, extra) {
         try {
             const init = Object.assign({}, base, ptr, extra || {});
             el.dispatchEvent(new Ctor(type, init));
-            log('fireHoverSequence: ' + type + ' | aria-expanded=' + el.getAttribute('aria-expanded'));
         } catch (err) {
             ok = false;
             logErr('fireHoverSequence: ошибка ' + type + ':', err);
@@ -231,18 +216,14 @@ function fireHoverAway(el) {
     } catch (err) {
         logErr('fireHoverAway: ошибка move на body:', err);
     }
-    log('fireHoverAway: курсор уведён | aria-expanded=' + el.getAttribute('aria-expanded'));
 }
 
 async function fetchOriginalFromMenu() {
-    log('fetch: старт');
     const moreBtn = findMoreButton();
     if (!moreBtn) {
         logErr('fetch: кнопка «Ещё» не найдена');
         return '';
     }
-    log('fetch: кнопка найдена | aria-expanded до наведения:', moreBtn.getAttribute('aria-expanded'), '| text:', moreBtn.textContent.trim(), '| class:', moreBtn.className);
-    log('fetch: кнопка outerHTML:', (moreBtn.outerHTML || '').substring(0, 700));
 
     let hoverOk = false;
     try {
@@ -250,7 +231,6 @@ async function fetchOriginalFromMenu() {
     } catch (err) {
         logErr('fetch: ошибка эмуляции наведения:', err);
     }
-    log('fetch: после наведения | hoverOk:', hoverOk, '| aria-expanded:', moreBtn.getAttribute('aria-expanded'), '| connected:', moreBtn.isConnected);
 
     if (!hoverOk) {
         logErr('fetch: события наведения не отправились, меню не жду');
@@ -258,38 +238,28 @@ async function fetchOriginalFromMenu() {
     }
 
     let item = null;
-    let foundAt = -1;
     for (let i = 0; i < 40; i++) {
         await sleep(50);
         item = findOriginalMenuItem();
-        if (i === 0 || i === 2 || i === 4 || i === 9 || i === 19 || i === 39) {
-            log('fetch: поллинг i=' + i + ' aria-expanded=' + moreBtn.getAttribute('aria-expanded') + ' item=' + (item ? item.tagName : 'null'));
-        }
-        if (item) {
-            foundAt = i;
-            break;
-        }
+        if (item) break;
     }
-    log('fetch: конец поллинга, foundAt=' + foundAt + ' (~' + (foundAt * 50) + 'мс)');
 
     let url = '';
     if (item) {
         const tag = item.tagName.toLowerCase();
-        log('fetch: пункт | tag=' + tag + ' | class=' + item.className + ' | href=' + item.getAttribute('href') + ' | data-href=' + item.getAttribute('data-href'));
-        log('fetch: пункт outerHTML:', (item.outerHTML || '').substring(0, 700));
         if (tag === 'a' && item.href) {
             url = item.href;
         } else {
             const inner = item.querySelector('a[href]');
             if (inner) {
                 url = inner.href;
-                log('fetch: href из вложенного a:', url);
             } else {
                 url = item.getAttribute('data-href') || '';
-                log('fetch: href из data-href:', url);
             }
         }
-        log('fetch: итоговый url:', url || '(пусто)');
+        if (!url) {
+            logErr('fetch: у пункта меню нет ссылки | tag=' + tag + ' | outerHTML:', (item.outerHTML || '').substring(0, 700));
+        }
     } else {
         logErr('fetch: пункт «Открыть оригинал» не найден за 2000мс');
         const menuLike = document.querySelectorAll('[role="menu"], [class*="Popover"], [class*="Menu"]');
@@ -297,43 +267,35 @@ async function fetchOriginalFromMenu() {
     }
 
     closeMoreMenu(moreBtn);
-    log('fetch: после закрытия aria-expanded:', moreBtn.getAttribute('aria-expanded'));
     return url;
 }
 
 async function getOriginalPhotoUrl() {
     const src = getCurrentImgSrc();
-    log('getOriginalPhotoUrl: текущий src:', src);
     if (!src) {
         logErr('getOriginalPhotoUrl: img не найден');
         return '';
     }
 
     if (cachedOriginal.key === src && cachedOriginal.url) {
-        log('getOriginalPhotoUrl: из кэша:', cachedOriginal.url);
         return cachedOriginal.url;
     }
 
     const original = await fetchOriginalFromMenu();
     if (original) {
         cachedOriginal = { key: src, url: original };
-        log('getOriginalPhotoUrl: ОРИГИНАЛ из меню:', original);
         return original;
     }
 
     // Запасной путь: тот же файл с cs = максимальный размер из списка as=
     const upgraded = buildUpgradedUrl(src);
     if (upgraded && upgraded !== src) {
-        log('getOriginalPhotoUrl: меню не дало ссылку, пробую cs=max:', upgraded);
         const ok = await probeImage(upgraded);
         if (ok) {
             cachedOriginal = { key: src, url: upgraded };
-            log('getOriginalPhotoUrl: ОРИГИНАЛ по cs=max:', upgraded);
             return upgraded;
         }
         logErr('getOriginalPhotoUrl: cs=max не загрузился');
-    } else {
-        log('getOriginalPhotoUrl: buildUpgradedUrl не дал нового URL');
     }
 
     logErr('getOriginalPhotoUrl: ФОЛБЭК на src (ресайз):', src);
@@ -344,13 +306,11 @@ async function getOriginalPhotoUrl() {
 function buildUpgradedUrl(src) {
     const m = src.match(/[?&]as=([^&]+)/);
     if (!m) {
-        log('buildUpgradedUrl: параметр as не найден');
         return '';
     }
 
     const list = decodeURIComponent(m[1]).split(',');
     let maxW = 0;
-    let maxH = 0;
     let maxArea = 0;
     for (let i = 0; i < list.length; i++) {
         const parts = list[i].split('x');
@@ -360,11 +320,9 @@ function buildUpgradedUrl(src) {
         if (w * h > maxArea) {
             maxArea = w * h;
             maxW = w;
-            maxH = h;
         }
     }
     if (!maxW) {
-        log('buildUpgradedUrl: не разобрал размеры as=', m[1]);
         return '';
     }
 
@@ -375,7 +333,6 @@ function buildUpgradedUrl(src) {
     } else {
         out = src + '&cs=' + csValue;
     }
-    log('buildUpgradedUrl: max из as = ' + maxW + 'x' + maxH + ' → cs=' + csValue);
     return out;
 }
 
@@ -394,7 +351,6 @@ function probeImage(url) {
             if (done) return;
             done = true;
             clearTimeout(timer);
-            log('probeImage: ok, naturalWidth=' + img.naturalWidth + ' naturalHeight=' + img.naturalHeight);
             resolve(true);
         };
         img.onerror = function() {
@@ -410,8 +366,6 @@ function probeImage(url) {
 
 // Функция для открытия фото в новой вкладке
 async function openPhotoInNewTab() {
-    log('openPhotoInNewTab: вызов');
-
     const link = await getOriginalPhotoUrl();
     if (!link) {
         logErr('openPhotoInNewTab: ссылка пустая, вкладка не открывается');
@@ -419,10 +373,8 @@ async function openPhotoInNewTab() {
         return;
     }
 
-    log('openPhotoInNewTab: открываю в новой вкладке:', link);
     try {
         GM_openInTab(link, true);
-        log('openPhotoInNewTab: GM_openInTab выполнен');
     } catch (err) {
         logErr('openPhotoInNewTab: ошибка GM_openInTab:', err);
         showToast('Ошибка открытия ❌', 2000);
@@ -456,8 +408,6 @@ function getFileExtension(url) {
 
 // Функция для скачивания фото (Ctrl+Q)
 async function downloadPhoto() {
-    log('downloadPhoto: вызов');
-
     const link = await getOriginalPhotoUrl();
     if (!link) {
         logErr('downloadPhoto: ссылка пустая');
@@ -478,16 +428,12 @@ async function downloadPhoto() {
         const dateTime = getDateTime();
         const fullName = 'vk_' + fname + '_' + dateTime + '.' + extension;
 
-        log('downloadPhoto: имя файла:', fullName);
-        log('downloadPhoto: URL:', link);
-
         try {
             GM_download({
                 url: link,
                 name: fullName,
                 saveAs: false,
                 onload: function() {
-                    log('downloadPhoto: сохранено успешно');
                     showToast('Сохранено! ✅');
                 },
                 onerror: function(error) {
@@ -495,7 +441,6 @@ async function downloadPhoto() {
                     showToast('Ошибка сохранения ❌', 2000);
                 }
             });
-            log('downloadPhoto: GM_download запущен');
         } catch (err) {
             logErr('downloadPhoto: ошибка GM_download:', err);
             showToast('Ошибка сохранения ❌', 2000);
@@ -572,7 +517,6 @@ function createActionLink(className, text, style, onClick) {
 function removeMoreButton() {
     const moreButton = findMoreButton();
     if (!moreButton) {
-        log('removeMoreButton: кнопка «Ещё» не найдена');
         return;
     }
 
@@ -582,13 +526,11 @@ function removeMoreButton() {
     } else {
         moreButton.remove();
     }
-    log('removeMoreButton: кнопка «Ещё» удалена');
 }
 
 // Функция добавления ссылок
 function addLinks() {
     if (!isViewerOpen()) {
-        log('addLinks: просмотрщик не открыт, выход');
         return;
     }
 
@@ -601,7 +543,6 @@ function addLinks() {
     } else {
         const existing = document.querySelector('.my-save-link');
         if (existing) {
-            log('addLinks: ссылки уже добавлены');
             return;
         }
     }
@@ -612,13 +553,11 @@ function addLinks() {
     }
 
     if (group.querySelector('.my-save-link')) {
-        log('addLinks: ссылки уже добавлены');
         return;
     }
 
     const style = getLinkStyle(group);
     style.color = '#5181b8';
-    log('addLinks: стиль ссылок:', style);
 
     if (REMOVE_MORE_BUTTON) {
         removeMoreButton();
@@ -626,29 +565,22 @@ function addLinks() {
 
     // === ССЫЛКА "Save" (первая) ===
     const groupDisplay = window.getComputedStyle(group).display;
-    log('addLinks: display группы:', groupDisplay);
     if (groupDisplay.indexOf('flex') === -1) {
         group.style.display = 'flex';
         group.style.alignItems = 'center';
     }
 
     const saveLink = createActionLink('my-save-link', 'Save', style, function(kind, e) {
-        log('Клик (' + kind + ') по ссылке «Save»');
         downloadPhoto();
     });
     saveLink.style.marginLeft = 'auto';
     group.appendChild(saveLink);
-    log('addLinks: ссылка «Save» добавлена');
 
     // === ССЫЛКА "Open" (вторая) ===
     const openLink = createActionLink('my-open-link', 'Open', style, function(kind, e) {
-        log('Клик (' + kind + ') по ссылке «Open»');
         openPhotoInNewTab();
     });
     group.appendChild(openLink);
-    log('addLinks: ссылка «Open» добавлена');
-
-    log('Links added successfully!');
 }
 
 // Основная функция, вызываемая при открытии фото
@@ -678,26 +610,19 @@ function setupObserver() {
         attributes: false
     });
 
-    log('Observer: запущен');
     return observer;
 }
 
 function init() {
-    log('init: старт');
-
     setTimeout(function() {
         if (isViewerOpen()) {
-            log('init: просмотрщик уже открыт, обрабатываю');
             onPhotoViewOpened();
-        } else {
-            log('init: просмотрщик не найден, жду наблюдателя');
         }
     }, 200);
 
     const observer = setupObserver();
 
     window.addEventListener('beforeunload', function() {
-        log('beforeunload: отключаю наблюдатель');
         observer.disconnect();
     });
 }
@@ -718,23 +643,17 @@ window.addEventListener('keydown', function(e) {
     const type = target && target.getAttribute ? target.getAttribute('type') : null;
     const editable = !!(target && target.isContentEditable);
 
-    log('keydown Q:', { tag: tag, type: type, ctrl: e.ctrlKey, shift: e.shiftKey, editable: editable });
-
     if (!editable && type != 'text' && tag != 'textarea') {
         // Ctrl+Q - скачивает фото
         if (e.ctrlKey && e.keyCode == 81) {
-            log('Хоткей Ctrl+Q');
             e.preventDefault();
             downloadPhoto();
         }
 
         // Shift+Q - открывает фото в новой вкладке
         if (e.shiftKey && e.keyCode == 81) {
-            log('Хоткей Shift+Q');
             e.preventDefault();
             openPhotoInNewTab();
         }
-    } else {
-        log('keydown Q: игнорирую — фокус в поле ввода');
     }
 }, false);

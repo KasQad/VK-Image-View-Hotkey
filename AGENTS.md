@@ -7,18 +7,18 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Строки собирать конкатенацией через +, без шаблонных литералов.
 - Исходник живёт в ОДНОМ файле `vk-image-view-hotkey.user.js` (v1.11.5, ранее `VK Image View Hotkey.txt`). Править его на месте; версионные копии не создавать.
 - Репозиторий: https://github.com/KasQad/VK-Image-View-Hotkey (ветка main). В шапке @updateURL/@downloadURL на raw main этого файла — Tampermonkey автоматически подтягивает обновления; для обновления достаточно поднять @version и запушить. Установка пользователем: либо вставить файл в TM вручную, либо открыть raw-URL .user.js (TM покажет экран установки).
-- Версия фиксируется только в шапке @version (и в строке log загрузки): смена вёрстки/логики = minor (1.8 → 1.9), мелкая правка = patch.
-- Логи только через log()/logErr() с префиксом [VK-Hotkey]. В keydown логировать только Q.
+- Версия фиксируется только в шапке @version.
+- Логи: в скрипте остался только logErr() (console.error с префиксом [VK-Hotkey]) — обычные log() удалены в v1.11.8 по просьбе пользователя, консоль молчит при нормальной работе. При отладке можно временно добавлять логи, но в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.11.7)
+## АРХИТЕКТУРА (v1.11.8)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
 - SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки (getViewerRoot).
 - getOriginalPhotoUrl(): async. Кэш cachedOriginal {key: img.src, url}. Порядок: кэш → fetchOriginalFromMenu() (hover) → buildUpgradedUrl(src) + probeImage() → фолбэк img.src.
 - buildUpgradedUrl(src): берёт as=WxH,WxH,... (макс. по площади) и подставляет cs=<maxW>x0 (заменяет существующий cs= или добавляет &cs=). probeImage(url): new Image() onload/onerror/таймаут 3с — проверяет, что URL грузится (без CORS). Идея: src бывает ig1-файлом с cs=1080x0 при as до 2560x1920 → тот же файл с cs=2560x0 = полный размер. Работает, когда файл один; если у оригинала другой id (ig2-превью vs ig1-оригинал) — нужен href из меню.
-- fetchOriginalFromMenu(): fireHoverSequence(moreBtn) → поллинг 40×50мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → closeMoreMenu(moreBtn). ОБЛОЖЕН ЛОГАМИ: `fetch: ...` и `fireHoverSequence: ...` — aria-expanded до/после наведения, поллинг i=0/2/4/9/19/39, найденный тег/href/outerHTML (700 симв.), счётчик похожих попапов, итоговый url, «ФОЛБЭК на src (ресайз)» если меню не дало ссылку.
+- fetchOriginalFromMenu(): fireHoverSequence(moreBtn) → поллинг 40×50мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → closeMoreMenu(moreBtn). С v1.11.8 обычные логи убраны; logErr только на ошибках: кнопка не найдена, сбой событий, пункт не найден за 2000мс, у пункта нет ссылки (с outerHTML), фолбэк на src.
 - ЭТО НЕ КЛИК: меню «Ещё» у VK открывается на НАВЕДЕНИЕ (hover), синтетический click()/полная мышь-серия aria-expanded не меняют (проверено логами 1.10.2/1.10.3). Эмулировать hover: fireHoverSequence (pointerover, pointerenter, mouseover, mouseenter, pointermove, mousemove с координатами центра кнопки). Закрытие — fireHoverAway (pointerout/leave, mouseout/leave + move на body) и Escape-фолбэк.
 - ПЕСОЧНИЦА TM: в init PointerEvent/MouseEvent НЕ передавать view: window — window в sandbox это прокси, конструктор бросает "Failed to convert value to 'Window'", событие не создаётся (ловили в 1.10.6/1.10.5). Без view всё создаётся. Ещё одна причина задержки 2-3с: при падении событий шёл полный поллинг 40×50мс — теперь fireHoverSequence возвращает ok и при ошибке поллинг пропускается.
 - ОТКАЧЕНО (v1.11 план Б): перехват реального клика по «Ещё» + GM_openInTab — пользователь отверг, не возвращать без просьбы.
@@ -62,12 +62,14 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 Если меню не открылось / не нашлось — фолбэк: buildUpgradedUrl(src)+probeImage (cs=max из as=), затем — img.src как есть. Лог «ФОЛБЭК на src» = фолбэк сработал, оригинал не получен.
 
 ## ПОЧИНКА, ЕСЛИ СЛОМАЛОСЬ (порядок действий)
-1. Попросить у пользователя консоль с префиксом [VK-Hotkey] (он вставляет скрипт в TM и копирует лог из DevTools после Shift+Q/Ctrl+Q). По логам сразу видно, где обрыв:
-   - нет «fetch: кнопка найдена» → findMoreButton не нашёл «Ещё» (изменился DOM панели);
+1. Попросить у пользователя консоль с префиксом [VK-Hotkey] (он вставляет скрипт в TM и копирует лог из DevTools после Shift+Q/Ctrl+Q). С v1.11.8 в консоль попадают только ошибки (logErr), поэтому по логам видно только провалы:
+   - ошибок нет, но оригинал не открылся → проблема не в ошибке (меню сменило триггер), временно вернуть отладочные логи (по шагам 2-4) и повторить;
+   - «fetch: кнопка «Ещё» не найдена» → findMoreButton не нашёл «Ещё» (изменился DOM панели);
    - «fireHoverSequence: ошибка ...» → сломался конструктор событий (см. песочницу TM: никакого view: window);
-   - «после наведения aria-expanded=false», поллинг item=null → меню не открывается (VK сменил триггер: hover → click/pointerdown, или кнопку искать иначе);
-   - «пункт найден», но href пустой/не тот → изменилась разметка пункта меню;
-   - «ФОЛБЭК на src» → меню не дало ссылку, открылся/скачался ресайз.
+   - «fetch: пункт «Открыть оригинал» не найден за 2000мс» + «похожих попапов в DOM: N» → меню не открывается (VK сменил триггер: hover → click/pointerdown, или кнопку искать иначе) либо пункт называется иначе;
+   - «fetch: у пункта меню нет ссылки» + outerHTML → изменилась разметка пункта меню;
+   - «ФОЛБЭК на src (ресайз)» → меню не дало ссылку, открылся/скачался ресайз;
+   - «cs=max не загрузился» → запасной URL по `as=` не открылся.
 2. Снять актуальный DOM вьюера: в консоли на открытом фото выполнить хелпер (скопировать строку целиком):
    `(()=>{const a=[...document.querySelectorAll('button[aria-expanded], [role="button"]')].map(b=>b.outerHTML.slice(0,300)); console.log('[VK-Hotkey] кнопки: ' + a.join(' || ')); console.log('[VK-Hotkey] диалог: ' + (document.querySelector('[role="dialog"]')||document.body).outerHTML.slice(0,4000));})()`
    (если в консоли кавычки ломаются — отдавать пользователю код однострочником, который он вставит в консоль).
