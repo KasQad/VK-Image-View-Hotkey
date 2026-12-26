@@ -5,84 +5,82 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 ## ПРАВИЛА КОДА (обязательно)
 - В JS только прямые кавычки: ' и ". Запрещены косые/обратные кавычки (backticks), шаблонные строки, «ёлочки»/лапки в коде.
 - Строки собирать конкатенацией через +, без шаблонных литералов.
-- Исходник живёт в ОДНОМ файле `vk-image-view-hotkey.user.js` (v1.11.5, ранее `VK Image View Hotkey.txt`). Править его на месте; версионные копии не создавать.
-- Репозиторий: https://github.com/KasQad/VK-Image-View-Hotkey (ветка main). В шапке @updateURL/@downloadURL на raw main этого файла — Tampermonkey автоматически подтягивает обновления; для обновления достаточно поднять @version и запушить. Установка пользователем: либо вставить файл в TM вручную, либо открыть raw-URL .user.js (TM покажет экран установки).
+- Исходник живёт в ОДНОМ файле `vk-image-view-hotkey.user.js`. Править на месте; версионные копии не создавать.
+- Репозиторий: https://github.com/KasQad/VK-Image-View-Hotkey (ветка main). В шапке @updateURL/@downloadURL на raw main этого файла — Tampermonkey автоматически подтягивает обновления; для обновления достаточно поднять @version и запушить. Агент сам коммитит и пушит после правок.
 - Версия фиксируется только в шапке @version.
-- Логи: в скрипте остался только logErr() (console.error с префиксом [VK-Hotkey]) — обычные log() удалены в v1.11.8 по просьбе пользователя, консоль молчит при нормальной работе. При отладке можно временно добавлять логи, но в релиз не оставлять.
+- Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.11.8)
+## АРХИТЕКТУРА (v1.12.2)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
 - SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки (getViewerRoot).
-- getOriginalPhotoUrl(): async. Кэш cachedOriginal {key: img.src, url}. Порядок: кэш → fetchOriginalFromMenu() (hover) → buildUpgradedUrl(src) + probeImage() → фолбэк img.src.
-- buildUpgradedUrl(src): берёт as=WxH,WxH,... (макс. по площади) и подставляет cs=<maxW>x0 (заменяет существующий cs= или добавляет &cs=). probeImage(url): new Image() onload/onerror/таймаут 3с — проверяет, что URL грузится (без CORS). Идея: src бывает ig1-файлом с cs=1080x0 при as до 2560x1920 → тот же файл с cs=2560x0 = полный размер. Работает, когда файл один; если у оригинала другой id (ig2-превью vs ig1-оригинал) — нужен href из меню.
-- fetchOriginalFromMenu(): fireHoverSequence(moreBtn) → поллинг 40×50мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → closeMoreMenu(moreBtn). С v1.11.8 обычные логи убраны; logErr только на ошибках: кнопка не найдена, сбой событий, пункт не найден за 2000мс, у пункта нет ссылки (с outerHTML), фолбэк на src.
-- ЭТО НЕ КЛИК: меню «Ещё» у VK открывается на НАВЕДЕНИЕ (hover), синтетический click()/полная мышь-серия aria-expanded не меняют (проверено логами 1.10.2/1.10.3). Эмулировать hover: fireHoverSequence (pointerover, pointerenter, mouseover, mouseenter, pointermove, mousemove с координатами центра кнопки). Закрытие — fireHoverAway (pointerout/leave, mouseout/leave + move на body) и Escape-фолбэк.
-- ПЕСОЧНИЦА TM: в init PointerEvent/MouseEvent НЕ передавать view: window — window в sandbox это прокси, конструктор бросает "Failed to convert value to 'Window'", событие не создаётся (ловили в 1.10.6/1.10.5). Без view всё создаётся. Ещё одна причина задержки 2-3с: при падении событий шёл полный поллинг 40×50мс — теперь fireHoverSequence возвращает ok и при ошибке поллинг пропускается.
+- getOriginalPhotoUrl(): async. Кэш cachedOriginal {key: img.src, url}. Порядок: кэш → fetchOriginalFromMenu() (hover) → фолбэк img.src (лог «ФОЛБЭК на src»). В v1.12.0 удалены buildUpgradedUrl/probeImage (cs=max) — оригинал берём только из меню.
+- fetchOriginalFromMenu(): findMoreButton() → fireHoverSequence(moreBtn) → поллинг 80×25мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → увод курсора fireHoverAway + Escape если aria-expanded=true.
+- ЭТО НЕ КЛИК: меню «Ещё» у VK открывается на НАВЕДЕНИЕ (hover); синтетический click()/mousedown не работают (проверено). fireHoverSequence: pointerover, pointerenter, mouseover, mouseenter, pointermove, mousemove с координатами центра rect. fireHoverAway: pointerout/leave, mouseout/leave + move на body (1,1).
+- ПЕСОЧНИЦА TM: в PointerEvent/MouseEvent НЕ передавать view: window — window в sandbox это прокси, конструктор бросает "Failed to convert value to 'Window'". Без view всё создаётся; при ошибке события fireHoverSequence возвращает false и поллинг пропускается.
 - ОТКАЧЕНО (v1.11 план Б): перехват реального клика по «Ещё» + GM_openInTab — пользователь отверг, не возвращать без просьбы.
-- openPhotoInNewTab() и downloadPhoto() — async (await getOriginalPhotoUrl()).
-- Кэшируется только оригинал, ключом служит текущий img.src: перелистывание фото в SPA-вьюере меняет src → кэш сам инвалидируется (URL с ресайзом по-прежнему вычисляется в момент действия).
-- downloadPhoto(): имя vk_<префикс до 12 симв.>_<H_M__DD_MM_YYYY>.<ext>, GM_download saveAs:false, тосты. Скачивает тот же URL, что и openPhotoInNewTab — оригинал из меню (cs=2560x0), при недоступности меню фолбэк на src.
-- openPhotoInNewTab(): GM_openInTab(link, true).
-- findMoreButton(): button, у которой span[title] == «Ещё» (или textContent == «Ещё»), вне SEL_VIEWER, в пределах диалога.
-- removeMoreButton(): удаляет обёртку кнопки «Ещё» (если в ней один child) иначе саму кнопку. Вызов управляется флагом REMOVE_MORE_BUTTON (сейчас false).
-- hideMoreButton() удалена в v1.11.6: кнопка «Ещё» снова видима (removal не делаем; REMOVE_MORE_BUTTON=false). Если понадобится спрятать — opacity 0 + pointerEvents none на кнопке и сжать обёртку до width/minWidth 0 + overflow hidden, но проверить, что hover-меню всё ещё открывается.
-- getLinkStyle(group): computed color/fontSize/fontFamily/fontWeight с соседней button span[title] («Поделиться») — авто-подгонка под тему (тёмная/светлая).
-- addLinks(): группа кнопок = parent[parent[кнопка «Ещё»]]; если «Ещё» уже нет, но есть .my-save-link — выходим. Цвет ссылок принудительно синий #5181b8 (поверх getLinkStyle). Вставляет Save (.my-save-link) с marginLeft:auto (прижатие к правому краю) и Open (.my-open-link); разделителей нет (убраны в v1.11.6); если группа не flex — ставит display:flex/alignItems:center; скруглённая подложка: padding 4px 10px, border-radius 8px, background rgba(109,127,150,0.14), hover 0.24; оба на click(button 0) и auxclick(button 1).
-- onPhotoViewOpened(): addLinks(); (renameAlbum удалена в v1.11.7 — название альбома больше не трогаем). Любые DOM-правки из наблюдателя делать идемпотентно: запись в observer callback без проверки «текст отличается» в v1.8 давала бесконечный цикл раз в 200мс — не повторять.
-- setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen().
-- init(): вызывается на load или сразу, если readyState==='complete'.
+- openPhotoInNewTab() и downloadPhoto() — async (await getOriginalPhotoUrl()); openPhotoInNewTab: GM_openInTab(link, true).
+- Кэшируется только оригинал, ключом служит текущий img.src: перелистывание фото в SPA-вьюере меняет src → кэш сам инвалидируется.
+- downloadPhoto(): имя vk_<префикс до 12 симв.>_<H_M__DD_MM_YYYY>.<ext>, GM_download saveAs:false, тосты.
+- getDateTime(): H_M__DD_MM_YYYY; getFileExtension(): расширение из URL или 'jpg'.
+- findMoreButton(): button, у которой span[title] == «Ещё» (или textContent == «Ещё»), вне SEL_VIEWER, в пределах диалога. Кнопку «Ещё» не удаляем и не скрываем — она нужна для hover-меню.
+- getFontSize(group): fontSize с соседней button span[title] («Поделиться»); цвет ссылок захардкожен #5181b8, скруглённая подложка rgba(109,127,150,0.14), hover 0.24, padding 4px 10px, border-radius 8px. createActionLink(className, text, fontSize, onClick): click (button 0) и auxclick (button 1) → onClick().
+- addLinks(attempt): если просмотрщик не открыт или .my-save-link уже есть — выход; группа = parent[parent[«Ещё»]]; если группы нет — до 3 попыток с шагом 150мс (панель может ещё не отрисоваться при открытии вьюера), logErr только после 3-й неудачи; если группа не flex — display:flex/alignItems:center; вставляет Save (.my-save-link) с marginLeft:auto (прижатие вправо) и Open (.my-open-link), разделителей нет.
+- setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen(); вызывает addLinks(). beforeunload-отключение убрано в v1.12.0.
+- init(): setMarker('init'), если вьюер уже открыт — addLinks(); затем setupObserver(). Запуск сразу как есть document.body (или на DOMContentLoaded), НЕ на window.load — на холодной загрузке VK load может затянуться и кнопки не появляются до перезагрузки (баг v1.12.2).
+- setMarker(value): пишет data-vk-hotkey на documentElement — диагностика без логов: в консоли document.documentElement.getAttribute('data-vk-hotkey') → 'loaded' (скрипт запущен) / 'init' (наблюдатель запущен) / 'links' (кнопки добавлены).
 - keydown: только Q (81). Ctrl+Q = скачать, Shift+Q = открыть. Игнорировать при фокусе в contenteditable / input[type=text] / textarea.
 
 ## ЛОВУШКИ / ВАЖНО
 - Классы VKUI хэшированные и меняются между сборками (_6eU8uS, ZjZOwx, KZwoBh, PhotoViewerModal__frame--EO4Ry). Опираться ТОЛЬКО на: data-* атрибуты, role/aria-*, title на span, тексты, href-префиксы. Хэш-классы — не использовать.
 - Старые селекторы v1.8 (#pv_photo, .pv_bottom_actions, .pv_more_acts, a.pv_more_act_item, button.pv_actions_more, .pv_album_name) в новой вёрстке ОТСУТСТВУЮТ — не возвращать.
-- Пункт меню «Открыть оригинал» рендерится только после НАВЕДЕНИЯ на «Ещё» — в DOM его нет, поэтому его и приходится открывать программно (v1.10+). Кнопку «Ещё» удалять из DOM нельзя при включённом получении оригинала из меню (REMOVE_MORE_BUTTON должен оставаться false; сейчас её только скрывает hideMoreButton).
-- Оригинал НЕ вычисляется из src: у него другой id файла и свой подписанный u-токен (напр. src .../S-B2XN...jpg?as=...&cs=640x0&u=ie0R... vs оригинал .../6KclUJ...jpg?...&cs=1080x0&u=y4aP...). Срез query даёт 404. Источник истины — href пункта «Открыть оригинал»; фолбэк — img.src как есть (с query, иначе 404).
-- ПОДТВЕРЖДЕНО (v1.10.1): пункт «Открыть оригинал» в меню «Ещё» — это `<a href>` с готовым оригиналом (домен sun9-*.vkuserphoto.ru, путь /s/v1/ig1/..., cs=ширина оригинала, напр. cs=2560x0). fetchOriginalFromMenu читает именно item.href. Ветки с button/data-href — запасные.
-- Отладка меню: попап не инспектируется в Elements (закрывается на blur) — использовать временный дампер в скрипте (поллинг DOM + outerHTML цепочки предков в консоль) или Rendering → Emulate a focused page. После снятия разметки дампер удалять.
-- Кнопка «Ещё»: button[aria-expanded="false"] + span[title="Ещё"]; удаляем её обёртку-див (не саму кнопку), иначе остаётся пустой спейс.
-- Соседние кнопки панели («Поделиться», «Сохранить к себе») — тоже button + span[title]; можно использовать как донор стиля.
+- Пункт меню «Открыть оригинал» рендерится только после НАВЕДЕНИЯ на «Ещё» — в DOM его нет, поэтому меню открывается программно (v1.10+).
+- Оригинал НЕ вычисляется из src: у него другой id файла и свой подписанный u-токен (напр. src .../S-B2XN...jpg?as=...&cs=640x0&u=ie0R... vs оригинал .../6KclUJ...jpg?...&cs=1080x0&u=y4aP...). Срез query даёт 404. Источник истины — href пункта «Открыть оригинал»; фолбэк — img.src как есть (с query).
+- ПОДТВЕРЖДЕНО (v1.10.1): пункт «Открыть оригинал» — это `<a href>` с готовым оригиналом (sun9-*.vkuserphoto.ru, /s/v1/ig1/..., cs=2560x0). fetchOriginalFromMenu читает item.href; вложенный a и data-href — запасные ветки.
+- Отладка меню: попап закрывается на blur и не инспектируется в Elements — использовать временный дампер в скрипте (поллинг DOM + outerHTML в консоль) или Rendering → Emulate a focused page. После снятия разметки дампер удалять.
+- Кнопка «Ещё»: button[aria-expanded="false"] + span[title="Ещё"]. Скрытие/удаление пробовали (v1.11.0–1.11.5) — по просьбе пользователя возвращена видимой в v1.11.6.
+- Соседние кнопки панели («Поделиться», «Сохранить к себе») — тоже button + span[title]; донор fontSize.
 - Комментарий — div[contenteditable="true"] (role=textbox): хоткеи игнорировать и при isContentEditable.
-- Любые DOM-правки из обработчика наблюдателя делать идемпотентно (иначе mutation → observer → запись → бесконечный цикл раз в 200мс).
+- Любые DOM-правки из обработчика наблюдателя делать идемпотентно (иначе mutation → observer → запись → бесконечный цикл раз в 200мс; ловили в v1.8).
 - img берём по img[alt="Фотография"][src], фолбэк img[src] (в контейнере фото бывают аватары/чужие img).
 - Средняя кнопка мыши шлёт auxclick, а не click — оба обработчика обязательны.
-- Скрипт тестируется в установленной копии Tampermonkey: правка файла в репо НЕ применяется, пока не вставлена новая версия в TM (или не подтянута автообновлением после пуша в main).
+- Скрипт тестируется в установленной копии Tampermonkey: правка в репо применяется после пуша в main (автообновление по @updateURL) или ручной перевставки файла в TM.
 - toast z-index 999999, pointer-events none; старый .my-toast удаляется перед новым.
 
 ## КАК ПОЛУЧАЕТСЯ МЕНЮ (главное, что легко забыть)
 1. findMoreButton() находит button «Ещё» (span[title="Ещё"]) вне SEL_VIEWER, в диалоге.
-2. fireHoverSequence(moreBtn) шлёт синтетические pointerover/pointerenter/mouseover/mouseenter/pointermove/mousemove (координаты центра rect). Только так меню открывается: click()/mousedown не работают (проверено).
-3. Поллинг 40×50 мс: findOriginalMenuItem() ищет в document элемент (a[href] / [role=menuitem] / [role=option] / button) с textContent.trim() === 'Открыть оригинал', вне SEL_VIEWER. Реально находится за ~100 мс (i=2).
-4. Берётся item.href (пункт — <a> с оригиналом: sun9-*.vkuserphoto.ru/s/v1/ig1/..., cs=2560x0); запасные ветки — вложенный a[href], data-href.
-5. closeMoreMenu: fireHoverAway + Escape (меню может остаться открытым визуально — не критично, закрывается реальным движением мыши).
+2. fireHoverSequence(moreBtn) шлёт синтетические pointerover/pointerenter/mouseover/mouseenter/pointermove/mousemove (координаты центра rect). Только так меню открывается: click()/mousedown не работают.
+3. Поллинг 80×25 мс: findOriginalMenuItem() ищет в document элемент (a[href] / [role=menuitem] / [role=option] / button) с textContent.trim() === 'Открыть оригинал', вне SEL_VIEWER. Реально находится за ~50–100 мс.
+4. Берётся item.href (пункт — <a> с оригиналом); запасные — вложенный a[href], data-href.
+5. fireHoverAway + Escape если aria-expanded=true (меню может остаться открытым визуально — закрывается реальным движением мыши).
 6. Результат кэшируется в cachedOriginal по ключу img.src.
-Если меню не открылось / не нашлось — фолбэк: buildUpgradedUrl(src)+probeImage (cs=max из as=), затем — img.src как есть. Лог «ФОЛБЭК на src» = фолбэк сработал, оригинал не получен.
+Если меню не открылось / не нашлось — фолбэк img.src как есть (лог «ФОЛБЭК на src»).
 
 ## ПОЧИНКА, ЕСЛИ СЛОМАЛОСЬ (порядок действий)
-1. Попросить у пользователя консоль с префиксом [VK-Hotkey] (он вставляет скрипт в TM и копирует лог из DevTools после Shift+Q/Ctrl+Q). С v1.11.8 в консоль попадают только ошибки (logErr), поэтому по логам видно только провалы:
-   - ошибок нет, но оригинал не открылся → проблема не в ошибке (меню сменило триггер), временно вернуть отладочные логи (по шагам 2-4) и повторить;
+1. Попросить у пользователя консоль с префиксом [VK-Hotkey] после Shift+Q/Ctrl+Q. В консоль попадают только ошибки (logErr), поэтому по логам видно только провалы:
+   - ошибок нет, но оригинал не открылся → временно вернуть отладочные логи (шаги 2-4) и повторить;
    - «fetch: кнопка «Ещё» не найдена» → findMoreButton не нашёл «Ещё» (изменился DOM панели);
-   - «fireHoverSequence: ошибка ...» → сломался конструктор событий (см. песочницу TM: никакого view: window);
-   - «fetch: пункт «Открыть оригинал» не найден за 2000мс» + «похожих попапов в DOM: N» → меню не открывается (VK сменил триггер: hover → click/pointerdown, или кнопку искать иначе) либо пункт называется иначе;
+   - «событие ...» / «fetch: события наведения не отправились» → сломался конструктор событий (никакого view: window в песочнице TM);
+   - «fetch: пункт «Открыть оригинал» не найден за 2000мс» + «похожих попапов в DOM: N» → меню не открывается (VK сменил триггер hover → click/pointerdown, или кнопку искать иначе) либо пункт называется иначе;
    - «fetch: у пункта меню нет ссылки» + outerHTML → изменилась разметка пункта меню;
-   - «ФОЛБЭК на src (ресайз)» → меню не дало ссылку, открылся/скачался ресайз;
-   - «cs=max не загрузился» → запасной URL по `as=` не открылся.
-2. Снять актуальный DOM вьюера: в консоли на открытом фото выполнить хелпер (скопировать строку целиком):
+   - «ФОЛБЭК на src (ресайз)» → меню не дало ссылку.
+2. Снять актуальный DOM вьюера: в консоли на открытом фото выполнить хелпер (одной строкой):
    `(()=>{const a=[...document.querySelectorAll('button[aria-expanded], [role="button"]')].map(b=>b.outerHTML.slice(0,300)); console.log('[VK-Hotkey] кнопки: ' + a.join(' || ')); console.log('[VK-Hotkey] диалог: ' + (document.querySelector('[role="dialog"]')||document.body).outerHTML.slice(0,4000));})()`
-   (если в консоли кавычки ломаются — отдавать пользователю код однострочником, который он вставит в консоль).
-3. Если нужно поймать именно попап меню: он закрывается на blur и в Elements не инспектируется. Использовать временный дампер прямо в скрипте: после fireHoverSequence поллить DOM 2 сек и логировать outerHTML новых узлов вне SEL_VIEWER (или попросить пользователя включить Rendering → Emulate a focused page и посчитать меню руками). После снятия разметки дампер убрать.
-4. Проверить ключевые опоры в разметке (data-атрибуты/ARIA/title/тексты/href), НЕ хэш-классы. Обновить только сломанный шаг (findMoreButton / findOriginalMenuItem / fireHoverSequence / extract href).
-5. Если пункт меню перестал быть <a href>: посмотреть фактический тег/атрибут (data-href, дочерний a, неизвестный атрибут) и чтить его в fetchOriginalFromMenu.
-6. Если скрытие «Ещё» (hideMoreButton) мешает меню — вернуть видимую кнопку: убрать вызов hideMoreButton в addLinks (или поставить REMOVE_MORE_BUTTON=false и не скрывать).
-7. Если VK снова переименует/удалит тексты (напр. пункт перестанет зваться «Открыть оригинал») — сверять по фактическому menu HTML, а не гадать; при невозможности — жить на фолбэке src/cs=max.
-8. После правки: поднять @version (patch/minor по правилам), обновить этот AGENTS.md, попросить перевставить файл в Tampermonkey и прислать новый лог.
+3. Если нужно поймать именно попап меню: он закрывается на blur и в Elements не инспектируется. Использовать временный дампер прямо в скрипте: после fireHoverSequence поллить DOM ~2 сек и логировать outerHTML новых узлов вне SEL_VIEWER (или попросить пользователя включить Rendering → Emulate a focused page). После снятия разметки дампер убрать.
+4. Проверить ключевые опоры в разметке (data-атрибуты/ARIA/title/тексты/href), НЕ хэш-классы. Обновить только сломанный шаг (findMoreButton / findOriginalMenuItem / fireHoverSequence / извлечение href).
+5. Если пункт меню перестал быть <a href>: посмотреть фактический тег/атрибут (data-href, дочерний a, неизвестный атрибут) и учесть в fetchOriginalFromMenu.
+6. После правки: поднять @version (patch/minor по правилам), обновить этот AGENTS.md, закоммитить и запушить в main; попросить пользователя проверить в TM.
 
 ## ИСТОРИЯ ВЕРСИЙ (кратко)
 - 1.8: старая вёрстка VK (селекторы #pv_photo и т.п.), умерла с редизайном.
 - 1.9: новая вёрстка, поиск по data-*/ARIA/title/текстам, оригинал: buildUpgradedUrl + probeImage.
-- 1.10.x: открытие меню программно; выяснилось, что нужно hover, а не click; убрано view: window; логи обвязаны; 1.10.7 — рабочее открытие оригинала из меню (~100 мс).
-- 1.11: план Б (перехват клика) сделали и откатили; 1.11.0 — Save на оригинале + hideMoreButton; 1.11.1–1.11.4 — оформление ссылок (цвет #5181b8, скруглённая подложка, один разделитель, прижатие к правому краю).
-- Русский, кратко. Правки вносить в единственный `VK Image View Hotkey.txt` (поднимая @version), либо готовым блоком для вставки в Tampermonkey. Не добавлять лишних фич/рефакторинга.
+- 1.10.x: открытие меню программно; выяснилось, что нужно hover, а не click; убрано view: window; 1.10.7 — рабочее открытие оригинала из меню.
+- 1.11: план Б (перехват клика) сделали и откатили; 1.11.0–1.11.5 — Save на оригинале, скрытие «Ещё» (потом отменено), оформление ссылок, GitHub-репо + автообновление, README; 1.11.6 — «Ещё» снова видима, разделители убраны; 1.11.7 — убрано переименование альбома; 1.11.8 — оставлены только логи ошибок; 1.11.9 — мелкие оптимизации.
+- 1.12.0: упрощение кода — удалены cs=max-фолбэк (buildUpgradedUrl/probeImage), removeMoreButton, сведён getFontSize, упрощены hover-хелперы и createActionLink, onPhotoViewOpened/beforeunload.
+- 1.12.1: addLinks делает до 3 попыток (150мс) при отсутствии группы кнопок — убирает ложную ошибку при открытии вьюера.
+- 1.12.2: init запускается сразу при наличии body (не ждёт window.load — на холодной загрузке VK кнопки не появлялись до перезагрузки); метка data-vk-hotkey (loaded/init/links) для диагностики.
+
+## СТИЛЬ ОБЩЕНИЯ
+- Русский, кратко. Правки вносить в единственный `vk-image-view-hotkey.user.js` (поднимая @version), коммитить и пушить. Не добавлять лишних фич/рефакторинга без просьбы.
