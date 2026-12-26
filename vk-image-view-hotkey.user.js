@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.2
+// @version      1.12.3
 // @description  Open photo in new tab with hotkey and link
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -71,6 +71,13 @@ function showToast(message, duration) {
 // === ПОИСК ЭЛЕМЕНТОВ НОВОЙ ВЁРСТКИ VKUI ===
 
 function getViewerRoot() {
+    // Берём диалог, в котором реально лежит текущее фото: после прокрутки ленты
+    // в DOM остаются старые/скрытые диалоги, и первый querySelector мог попасть не в тот
+    const photo = document.querySelector(SEL_VIEWER);
+    if (photo) {
+        const activeDialog = photo.closest(SEL_DIALOG);
+        if (activeDialog) return activeDialog;
+    }
     const dialog = document.querySelector(SEL_DIALOG);
     return dialog || document;
 }
@@ -404,14 +411,18 @@ function addLinks(attempt) {
         group = wrapper ? wrapper.parentElement : null;
     }
 
-    if (!group) {
+    if (!moreButton || !group) {
         if (attempt < 3) {
             setTimeout(function() {
                 addLinks(attempt + 1);
             }, 150);
             return;
         }
-        logErr('addLinks: группа кнопок действий не найдена, ссылки не добавлены');
+        if (!moreButton) {
+            logErr('addLinks: кнопка «Ещё» не найдена');
+        } else {
+            logErr('addLinks: группа кнопок действий не найдена');
+        }
         return;
     }
 

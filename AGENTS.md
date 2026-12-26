@@ -11,11 +11,11 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.12.2)
+## АРХИТЕКТУРА (v1.12.3)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw).
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
-- SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки (getViewerRoot).
+- SEL_DIALOG = '[role="dialog"][aria-modal="true"], [role="dialog"]' — корень модалки. getViewerRoot(): ближайший диалог к активному SEL_VIEWER (photo.closest(SEL_DIALOG)), фолбэк — первый диалог/document. НЕ брать первый querySelector(SEL_DIALOG): после быстрой прокрутки ленты в DOM остаются старые/скрытые диалоги, «Ещё» ищется не в том и кнопки пропадают до перезагрузки (баг v1.12.3).
 - getOriginalPhotoUrl(): async. Кэш cachedOriginal {key: img.src, url}. Порядок: кэш → fetchOriginalFromMenu() (hover) → фолбэк img.src (лог «ФОЛБЭК на src»). В v1.12.0 удалены buildUpgradedUrl/probeImage (cs=max) — оригинал берём только из меню.
 - fetchOriginalFromMenu(): findMoreButton() → fireHoverSequence(moreBtn) → поллинг 80×25мс findOriginalMenuItem() (a[href]/[role=menuitem]/[role=option]/button с textContent.trim() === «Открыть оригинал», вне SEL_VIEWER) → item.href / вложенный a / data-href → увод курсора fireHoverAway + Escape если aria-expanded=true.
 - ЭТО НЕ КЛИК: меню «Ещё» у VK открывается на НАВЕДЕНИЕ (hover); синтетический click()/mousedown не работают (проверено). fireHoverSequence: pointerover, pointerenter, mouseover, mouseenter, pointermove, mousemove с координатами центра rect. fireHoverAway: pointerout/leave, mouseout/leave + move на body (1,1).
@@ -81,6 +81,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - 1.12.0: упрощение кода — удалены cs=max-фолбэк (buildUpgradedUrl/probeImage), removeMoreButton, сведён getFontSize, упрощены hover-хелперы и createActionLink, onPhotoViewOpened/beforeunload.
 - 1.12.1: addLinks делает до 3 попыток (150мс) при отсутствии группы кнопок — убирает ложную ошибку при открытии вьюера.
 - 1.12.2: init запускается сразу при наличии body (не ждёт window.load — на холодной загрузке VK кнопки не появлялись до перезагрузки); метка data-vk-hotkey (loaded/init/links) для диагностики.
+- 1.12.3: getViewerRoot ищет диалог через closest к активному фото (фикс пропажи кнопок после быстрой прокрутки ленты — в DOM оставались старые диалоги); логи addLinks разделены («кнопка Ещё не найдена» / «группа кнопок не найдена»).
 
 ## СТИЛЬ ОБЩЕНИЯ
 - Русский, кратко. Правки вносить в единственный `vk-image-view-hotkey.user.js` (поднимая @version), коммитить и пушить. Не добавлять лишних фич/рефакторинга без просьбы.
