@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.5
-// @description  Open photo in new tab with hotkey and link
+// @version      1.12.6
+// @description  VK photo viewer: open or save the original photo by hotkey (configurable) or panel links
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
 // @supportURL   https://github.com/KasQad/VK-Image-View-Hotkey/issues
