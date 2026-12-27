@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Image View Hotkey
 // @namespace    https://github.com/KasQad/
-// @version      1.12.6
+// @version      1.12.7
 // @description  VK photo viewer: open or save the original photo by hotkey (configurable) or panel links
 // @author       KasQad
 // @homepageURL  https://github.com/KasQad/VK-Image-View-Hotkey
@@ -58,6 +58,29 @@ function isHotkeyMatch(e, hotkey) {
     if (e.altKey !== !!hotkey.alt) return false;
     if (e.metaKey) return false;
     return true;
+}
+
+// Подпись сочетания для кнопок Save/Open: { code: 'KeyQ', ctrl: true, ... } -> 'Ctrl+Q'
+function formatHotkeyLabel(hotkey) {
+    const parts = [];
+    if (hotkey.ctrl) parts.push('Ctrl');
+    if (hotkey.shift) parts.push('Shift');
+    if (hotkey.alt) parts.push('Alt');
+    const keyNames = {
+        ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+        Space: 'Space', Tab: 'Tab', Enter: 'Enter', Backspace: 'Backspace',
+        Delete: 'Del', Insert: 'Ins', PageUp: 'PgUp', PageDown: 'PgDn',
+        Home: 'Home', End: 'End', Escape: 'Esc',
+        NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *',
+        NumpadDivide: 'Num /', NumpadDecimal: 'Num .', NumpadEnter: 'Num Enter'
+    };
+    let key = hotkey.code;
+    if (keyNames[key]) key = keyNames[key];
+    else if (key.indexOf('Key') === 0) key = key.slice(3);
+    else if (key.indexOf('Digit') === 0) key = key.slice(5);
+    else if (key.indexOf('Numpad') === 0) key = 'Num ' + key.slice(6);
+    parts.push(key);
+    return parts.join('+');
 }
 
 // === TOAST УВЕДОМЛЕНИЕ ===
@@ -379,16 +402,18 @@ function getFontSize(group) {
     return window.getComputedStyle(ref).fontSize || '13px';
 }
 
-function createActionLink(className, text, fontSize, onClick) {
+function createActionLink(className, text, hint, fontSize, onClick) {
     const link = document.createElement('a');
     link.className = className;
-    link.textContent = text;
     link.href = '#';
     link.style.cssText = [
         'display: inline-flex;',
+        'flex-direction: column;',
         'align-items: center;',
+        'justify-content: center;',
+        'line-height: 1.1;',
         'margin-left: 0px;',
-        'padding: 4px 10px;',
+        'padding: 3px 10px;',
         'border-radius: 8px;',
         'background: rgba(109, 127, 150, 0.14);',
         'color: #5181b8;',
@@ -397,12 +422,29 @@ function createActionLink(className, text, fontSize, onClick) {
         'font-size: ' + fontSize + ';'
     ].join(' ');
 
+    const main = document.createElement('span');
+    main.className = 'my-link-main';
+    main.textContent = text;
+    link.appendChild(main);
+
+    if (hint) {
+        const hintEl = document.createElement('span');
+        hintEl.className = 'my-link-hint';
+        hintEl.textContent = hint;
+        hintEl.style.cssText = [
+            'font-size: 0.78em;',
+            'color: #818c99;',
+            'white-space: nowrap;'
+        ].join(' ');
+        link.appendChild(hintEl);
+    }
+
     link.addEventListener('mouseenter', function() {
-        this.style.textDecoration = 'underline';
+        main.style.textDecoration = 'underline';
         this.style.background = 'rgba(109, 127, 150, 0.24)';
     });
     link.addEventListener('mouseleave', function() {
-        this.style.textDecoration = 'none';
+        main.style.textDecoration = 'none';
         this.style.background = 'rgba(109, 127, 150, 0.14)';
     });
 
@@ -467,14 +509,14 @@ function addLinks(attempt) {
         group.style.alignItems = 'center';
     }
 
-    const saveLink = createActionLink('my-save-link', 'Save', fontSize, function() {
+    const saveLink = createActionLink('my-save-link', 'Save', formatHotkeyLabel(HOTKEY_SAVE), fontSize, function() {
         downloadPhoto();
     });
     saveLink.style.marginLeft = 'auto';
     group.appendChild(saveLink);
 
     // === ССЫЛКА "Open" (вторая) ===
-    const openLink = createActionLink('my-open-link', 'Open', fontSize, function() {
+    const openLink = createActionLink('my-open-link', 'Open', formatHotkeyLabel(HOTKEY_OPEN), fontSize, function() {
         openPhotoInNewTab();
     });
     group.appendChild(openLink);

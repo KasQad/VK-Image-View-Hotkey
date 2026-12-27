@@ -11,7 +11,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - Логи: в скрипте только logErr() (console.error с префиксом [VK-Hotkey vX.Y.Z]); обычные логи удалены в v1.11.8, консоль молчит при нормальной работе. При отладке временно добавлять логи, в релиз не оставлять.
 - Легенда «теория» = read-only; «сделай/делай» = реализовывать.
 
-## АРХИТЕКТУРА (v1.12.6)
+## АРХИТЕКТУРА (v1.12.7)
 - Шапка: @match vk.com и vk.ru, @grant GM_openInTab, GM_download, GM_info, @homepageURL/@supportURL/@updateURL/@downloadURL (GitHub raw). SCRIPT_VERSION берётся из GM_info.script.version; logErr печатает префикс «[VK-Hotkey v<версия>]», setMarker пишет data-vk-hotkey = «<состояние> v<версия>».
 - Константы TOAST_* (показ/удержание/скрытие), showToast(msg, duration).
 - SEL_VIEWER = '[data-photo-viewer-current="photo"]' — открыт ли просмотрщик и контейнер текущего фото.
@@ -26,7 +26,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - downloadPhoto(): имя vk_<префикс до 12 симв.>_<H_M__DD_MM_YYYY>.<ext>, GM_download saveAs:false, тосты.
 - getDateTime(): H_M__DD_MM_YYYY; getFileExtension(): расширение из URL или 'jpg'.
 - findMoreButton(): button, у которой span[title] == «Ещё» (или textContent == «Ещё»), вне SEL_VIEWER, в пределах диалога. Кнопку «Ещё» не удаляем и не скрываем — она нужна для hover-меню.
-- getFontSize(group): fontSize с соседней button span[title] («Поделиться»); цвет ссылок захардкожен #5181b8, скруглённая подложка rgba(109,127,150,0.14), hover 0.24, padding 4px 10px, border-radius 8px. createActionLink(className, text, fontSize, onClick): click (button 0) и auxclick (button 1) → onClick().
+- getFontSize(group): fontSize с соседней button span[title] («Поделиться»); цвет ссылок захардкожен #5181b8, скруглённая подложка rgba(109,127,150,0.14), hover 0.24, padding 3px 10px, border-radius 8px. createActionLink(className, text, hint, fontSize, onClick): две строки — span.my-link-main (text) и span.my-link-hint (hint, 0.78em, #818c99), flex column, line-height 1.1, hover подчёркивает только main; click (button 0) и auxclick (button 1) → onClick(). Подпись hint = formatHotkeyLabel(HOTKEY_SAVE/HOTKEY_OPEN) ('Ctrl+Q', 'Shift+Q', 'Alt+↓', 'Num +'), строится из тех же констант.
 - addLinks(attempt): если просмотрщик не открыт или .my-save-link уже есть — выход; группа = parent[parent[«Ещё»]]; если группы нет — до 3 попыток с шагом 150мс (панель может ещё не отрисоваться при открытии вьюера), logErr только после 3-й неудачи; если группа не flex — display:flex/alignItems:center; вставляет Save (.my-save-link) с marginLeft:auto (прижатие вправо) и Open (.my-open-link), разделителей нет.
 - setupObserver(): MutationObserver на body (childList+subtree), дебаунс 200мс; срабатывает только когда isViewerOpen(); вызывает addLinks(). beforeunload-отключение убрано в v1.12.0.
 - init(): setMarker('init'), если вьюер уже открыт — addLinks(); затем setupObserver(). Запуск сразу как есть document.body (или на DOMContentLoaded), НЕ на window.load — на холодной загрузке VK load может затянуться и кнопки не появляются до перезагрузки (баг v1.12.2).
@@ -85,6 +85,7 @@ Tampermonkey-скрипт для VK: сохранение фото и откры
 - 1.12.4: в логи и метку data-vk-hotkey добавлена версия скрипта (GM_info) — видно, какая копия реально работает в Tampermonkey.
 - 1.12.5: горячие клавиши вынесены в константы HOTKEY_SAVE/HOTKEY_OPEN (e.code + ctrl/shift/alt, isHotkeyMatch), в комментах примеры (стрелки, нампад, комбинации); вместо keyCode 81.
 - 1.12.6: обновлено @description в шапке; README — раздел «Смена клавиш», упоминание версии в логах/метке.
+- 1.12.7: на ссылках Save/Open второй строкой мелким серым выводится сочетание клавиш (formatHotkeyLabel из HOTKEY_SAVE/HOTKEY_OPEN).
 
 ## СТИЛЬ ОБЩЕНИЯ
 - Русский, кратко. Правки вносить в единственный `vk-image-view-hotkey.user.js` (поднимая @version), коммитить и пушить. Не добавлять лишних фич/рефакторинга без просьбы.
